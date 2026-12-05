@@ -6,16 +6,17 @@ Sign recognition for web and iOS, backed by a small Python inference service.
 
 ## Setup
 
-Requirements: pnpm 10.33+, Node 22+, Python 3.11/3.12, uv, moon, and Git LFS.
+Requirements: pnpm 10.33+, Node 22+, Python 3.11/3.12, uv, moon, curl, and shasum.
 
 ```sh
-git lfs install
-git lfs pull
+bash scripts/download-models.sh
 pnpm install
 uv sync --project apps/inference --group deploy
 uv run --project apps/inference --group deploy modal setup
 uv run --project apps/inference --group deploy modal environment create dev
 ```
+
+Model files come from the `models-v1` GitHub release. Setup verifies their SHA-256 checksums and skips files already present with the correct checksum.
 
 ## Development
 
