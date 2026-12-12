@@ -81,7 +81,7 @@ struct DevMenuView: View {
         isPresented: $isLogExporterPresented,
         document: logDocument,
         contentType: .plainText,
-        defaultFilename: "hand-wave-logs"
+        defaultFilename: "outfielder-logs"
       ) { result in
         if case .failure(let error) = result {
           logExportError = error.localizedDescription

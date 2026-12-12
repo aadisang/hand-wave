@@ -40,7 +40,7 @@ enum StreamFailure: Error, LocalizedError, Sendable {
     case .batteryCritical: "Glasses battery low."
     case .datAppOnTheGlassesUpdateRequired: "Update DAT in Meta AI."
     case .dwaUnavailable: "DAT unavailable. Reconnect in Meta AI."
-    case .insufficientSDKVersion: "Update Hand Wave to connect to your glasses."
+    case .insufficientSDKVersion: "Update Outfielder to connect to your glasses."
     case .dwaOutOfStuRange: "Check for a glasses update in Meta AI."
     @unknown default: error.localizedDescription
     }

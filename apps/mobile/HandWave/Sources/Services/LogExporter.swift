@@ -12,7 +12,7 @@ enum LogExporter {
       let entries = try store.getEntries(at: position, matching: predicate)
       let formatter = ISO8601DateFormatter()
       let header = [
-        "# Hand Wave diagnostics",
+        "# Outfielder diagnostics",
         "exported_at=\(formatter.string(from: Date()))",
         AppLog.environmentSummary,
         "process_uptime_seconds=\(Int(ProcessInfo.processInfo.systemUptime))",

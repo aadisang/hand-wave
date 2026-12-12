@@ -34,7 +34,7 @@ private struct Hero: View {
         .shadow(color: .black.opacity(0.5), radius: 18, y: 10)
 
       VStack(spacing: Spacing.sm) {
-        Text("Hand Wave")
+        Text("Outfielder")
           .font(.appLargeTitle)
           .tracking(-0.4)
           .foregroundStyle(.textPrimary)
@@ -218,7 +218,7 @@ private enum PairingState: Equatable {
   var detail: String {
     switch self {
     case .needsRegistration:
-      "Approve Hand Wave in Meta AI."
+      "Approve the connection in Meta AI."
     case .registering:
       "Approve, then return here."
     case .phoneReady:
