@@ -4,11 +4,11 @@ let urlScheme = "handwave"
 
 let infoPlist: [String: Plist.Value] = [
   "CFBundleDevelopmentRegion": "$(DEVELOPMENT_LANGUAGE)",
-  "CFBundleDisplayName": "Hand Wave",
+  "CFBundleDisplayName": "Outfielder",
   "CFBundleExecutable": "$(EXECUTABLE_NAME)",
   "CFBundleIdentifier": "$(PRODUCT_BUNDLE_IDENTIFIER)",
   "CFBundleInfoDictionaryVersion": "6.0",
-  "CFBundleName": "$(PRODUCT_NAME)",
+  "CFBundleName": "Outfielder",
   "CFBundlePackageType": "$(PRODUCT_BUNDLE_PACKAGE_TYPE)",
   "CFBundleShortVersionString": "$(MARKETING_VERSION)",
   "CFBundleVersion": "$(CURRENT_PROJECT_VERSION)",
@@ -36,13 +36,13 @@ let infoPlist: [String: Plist.Value] = [
     "external-accessory",
   ],
   "NSBluetoothAlwaysUsageDescription":
-    "Hand Wave connects to your Meta wearable over Bluetooth.",
+    "Outfielder connects to your Meta wearable over Bluetooth.",
   "NSLocalNetworkUsageDescription":
-    "Hand Wave connects to your glasses over Wi-Fi.",
+    "Outfielder connects to your glasses over Wi-Fi.",
   "NSBonjourServices": ["_bonjour._tcp"],
   "UISupportedExternalAccessoryProtocols": ["com.meta.ar.wearable"],
   "NSCameraUsageDescription":
-    "Hand Wave uses your phone or Meta wearable camera to interpret signs.",
+    "Outfielder uses your phone or Meta wearable camera to interpret signs.",
   "UIApplicationSceneManifest": [
     "UIApplicationSupportsMultipleScenes": false
   ],

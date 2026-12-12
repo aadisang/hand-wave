@@ -1,4 +1,4 @@
-# Hand Wave Mobile
+# Outfielder for iOS
 
 SwiftUI iOS client for camera-stream sign recognition with Meta Wearables DAT SDK 1.0.0.
 
