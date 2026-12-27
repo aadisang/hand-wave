@@ -31,13 +31,13 @@ export type PoseDetectionResult = {
 };
 
 export type HandDetectorApi = {
-  warm: () => Promise<void>;
+  warm: (data: Uint8Array) => Promise<void>;
   reset: () => void;
   detect: (request: DetectionRequest) => Promise<HandDetectionResult>;
 };
 
 export type PoseDetectorApi = {
-  warm: () => Promise<void>;
+  warm: (data: Uint8Array) => Promise<void>;
   reset: () => void;
   detect: (request: DetectionRequest) => Promise<PoseDetectionResult>;
 };

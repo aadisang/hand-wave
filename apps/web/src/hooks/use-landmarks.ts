@@ -1,6 +1,7 @@
-import { transfer, wrap, type Remote } from "comlink";
+import { transfer, type Remote } from "comlink";
 import { useEvent } from "@reactuses/core";
 import { useEffect, type RefObject } from "react";
+import type { Detectors } from "@/lib/mediapipe/detectors";
 import { useDevStore } from "@/stores/dev-store";
 import type { CaptureKind } from "@/types/capture";
 import type {
@@ -10,47 +11,9 @@ import type {
   PoseDetectorApi,
 } from "@/types/landmarks";
 
-type Detectors = {
-  hand: Remote<HandDetectorApi>;
-  pose: Remote<PoseDetectorApi>;
-};
-
-let ready: Promise<Detectors> | null = null;
 let lastHandTs = 0;
 let lastPoseTs = 0;
 const maxDetectorDimension = 640;
-
-function load() {
-  const handWorker = new Worker(
-    new URL("../lib/mediapipe/detector-worker.ts", import.meta.url),
-    { type: "module" },
-  );
-  const poseWorker = new Worker(
-    new URL("../lib/mediapipe/pose-worker.ts", import.meta.url),
-    { type: "module" },
-  );
-  const detectors = {
-    hand: wrap<HandDetectorApi>(handWorker),
-    pose: wrap<PoseDetectorApi>(poseWorker),
-  };
-  return Promise.all([detectors.hand.warm(), detectors.pose.warm()]).then(
-    () => detectors,
-    (error) => {
-      handWorker.terminate();
-      poseWorker.terminate();
-      throw error;
-    },
-  );
-}
-
-export function preloadLandmarker() {
-  ready ??= load().catch((error) => {
-    ready = null;
-    console.error("Could not load MediaPipe landmark detection", error);
-    throw error;
-  });
-  return ready;
-}
 
 function nextHandTimestamp(timestamp: number) {
   lastHandTs = Math.max(timestamp, lastHandTs + 1);
@@ -63,6 +26,7 @@ function nextPoseTimestamp(timestamp: number) {
 }
 
 export function useHandLandmarks(
+  instance: Detectors,
   videoRef: RefObject<HTMLVideoElement | null>,
   captureKind: CaptureKind,
   onFrame: FrameSink,
@@ -74,8 +38,6 @@ export function useHandLandmarks(
     let rafId = 0;
     let videoFrameId = 0;
     let frameCallbackVideo: HTMLVideoElement | null = null;
-    let instance: Detectors | null = null;
-    let loading = false;
     let handInFlight = false;
     let poseInFlight = false;
     let handFailureReported = false;
@@ -83,21 +45,6 @@ export function useHandLandmarks(
     let latestPose: HandFrame["poseLandmarks"] = [];
     let lastPresentedFrames = 0;
     useDevStore.getState().resetRates();
-
-    const ensureLoaded = () => {
-      if (loading || cancelled) return;
-      loading = true;
-      void preloadLandmarker()
-        .then((loaded) => {
-          if (cancelled) return;
-          instance = loaded;
-          rafId = requestAnimationFrame(waitForVideo);
-        })
-        .catch(() => undefined)
-        .finally(() => {
-          loading = false;
-        });
-    };
 
     const readHand = async (
       loaded: Remote<HandDetectorApi>,
@@ -189,7 +136,7 @@ export function useHandLandmarks(
 
       const video = videoRef.current;
       if (!video) return;
-      if (instance && video.readyState >= 2) {
+      if (video.readyState >= 2) {
         if (!handInFlight) {
           void readHand(instance.hand, video, nextHandTimestamp(now));
         }
@@ -204,7 +151,7 @@ export function useHandLandmarks(
       if (cancelled) return;
 
       const video = videoRef.current;
-      if (!instance || !video || video.readyState < 2) {
+      if (!video || video.readyState < 2) {
         rafId = requestAnimationFrame(waitForVideo);
         return;
       }
@@ -213,19 +160,19 @@ export function useHandLandmarks(
       videoFrameId = video.requestVideoFrameCallback(tickVideoFrame);
     };
 
-    ensureLoaded();
+    waitForVideo();
 
     return () => {
       cancelled = true;
       useDevStore.getState().resetRates();
-      void instance?.hand.reset();
-      void instance?.pose.reset();
+      void instance.hand.reset();
+      void instance.pose.reset();
       if (rafId) cancelAnimationFrame(rafId);
       if (videoFrameId && frameCallbackVideo) {
         frameCallbackVideo.cancelVideoFrameCallback(videoFrameId);
       }
     };
-  }, [videoRef, captureKind, emitFrame]);
+  }, [instance, videoRef, captureKind, emitFrame]);
 }
 
 function createDetectorImage(video: HTMLVideoElement) {

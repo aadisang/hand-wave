@@ -4,10 +4,13 @@ import {
   type NormalizedLandmark,
 } from "@mediapipe/tasks-vision";
 import type { DetectionRequest, PoseDetectorApi } from "@/types/landmarks";
-import { poseModelUrl } from "./assets";
 import { filterConsole } from "./console";
 import { createRecentPose } from "./recent-pose";
-import { loadWorkerVisionFileset } from "./runtime";
+import {
+  loadWorkerVisionFileset,
+  modelAssetBuffer,
+  supplyModel,
+} from "./runtime";
 import { createSmoother } from "./smooth";
 
 const landmarkConfidence = 0.5;
@@ -20,7 +23,7 @@ const tracker = load();
 async function load() {
   filterConsole();
   return PoseLandmarker.createFromOptions(await loadWorkerVisionFileset(), {
-    baseOptions: { modelAssetPath: poseModelUrl, delegate: "CPU" },
+    baseOptions: { modelAssetBuffer, delegate: "CPU" },
     runningMode: "VIDEO",
     numPoses: 1,
     minPoseDetectionConfidence: landmarkConfidence,
@@ -36,8 +39,8 @@ function cloneLandmarkSets(sets: NormalizedLandmark[][]) {
 }
 
 const api: PoseDetectorApi = {
-  async warm() {
-    await tracker;
+  async warm(data) {
+    await Promise.all([tracker, supplyModel(data)]);
   },
   async detect(request: DetectionRequest) {
     const start = performance.now();

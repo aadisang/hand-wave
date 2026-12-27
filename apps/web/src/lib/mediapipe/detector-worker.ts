@@ -9,10 +9,13 @@ import type {
   HandSide,
   DetectionRequest,
 } from "@/types/landmarks";
-import { handModelUrl } from "./assets";
 import { filterConsole } from "./console";
 import { handednessForUnmirroredInput } from "./landmarks";
-import { loadWorkerVisionFileset } from "./runtime";
+import {
+  loadWorkerVisionFileset,
+  modelAssetBuffer,
+  supplyModel,
+} from "./runtime";
 import { createSmoother } from "./smooth";
 
 const landmarkConfidence = 0.5;
@@ -24,7 +27,7 @@ const tracker = load();
 async function load() {
   filterConsole();
   return HandLandmarker.createFromOptions(await loadWorkerVisionFileset(), {
-    baseOptions: { modelAssetPath: handModelUrl, delegate: "GPU" },
+    baseOptions: { modelAssetBuffer, delegate: "GPU" },
     runningMode: "VIDEO",
     numHands: 2,
     minHandDetectionConfidence: landmarkConfidence,
@@ -67,8 +70,8 @@ function cloneLandmarkSet(landmarks: NormalizedLandmark[]) {
 }
 
 const api: HandDetectorApi = {
-  async warm() {
-    await tracker;
+  async warm(data) {
+    await Promise.all([tracker, supplyModel(data)]);
   },
   async detect(request: DetectionRequest) {
     const start = performance.now();

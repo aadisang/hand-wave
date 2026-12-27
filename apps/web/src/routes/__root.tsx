@@ -33,16 +33,6 @@ export const Route = createRootRoute({
       { rel: "alternate icon", href: "/favicon.ico" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/site.webmanifest" },
-      {
-        rel: "preconnect",
-        href: "https://storage.googleapis.com",
-        crossOrigin: "anonymous",
-      },
-      {
-        rel: "preconnect",
-        href: "https://cdn.jsdelivr.net",
-        crossOrigin: "anonymous",
-      },
     ],
     scripts: [
       {

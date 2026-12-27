@@ -1,12 +1,30 @@
 import { FilesetResolver } from "@mediapipe/tasks-vision";
-import { wasmPath } from "./assets";
+import { binaryPath, wasmPath } from "./assets";
 
 type WasmFileset = Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>;
 
+// Each worker starts WASM immediately. MediaPipe reads the single transferred
+// model buffer when the page finishes consuming its HTML preload.
+const model = new TransformStream<Uint8Array, Uint8Array>();
+export const modelAssetBuffer = model.readable.getReader();
+
+export async function supplyModel(data: Uint8Array) {
+  const writer = model.writable.getWriter();
+  await writer.write(data);
+  await writer.close();
+}
+
 export async function loadWorkerVisionFileset(): Promise<WasmFileset> {
-  const fileset = await FilesetResolver.forVisionTasks(wasmPath);
+  const fileset = await FilesetResolver.forVisionTasks(
+    new URL(wasmPath, location.origin).href,
+  );
   await installModuleFactory(fileset.wasmLoaderPath);
-  return { ...fileset, wasmLoaderPath: "" };
+  const binary = fileset.wasmBinaryPath.split("/").pop();
+  return {
+    ...fileset,
+    wasmLoaderPath: "",
+    wasmBinaryPath: `${location.origin}${binaryPath}/${binary}.br`,
+  };
 }
 
 async function installModuleFactory(loaderPath: string) {

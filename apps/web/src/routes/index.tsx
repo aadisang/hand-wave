@@ -1,16 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { Stage } from "@/components/session/stage-view";
-import { preloadLandmarker } from "@/hooks/use-landmarks";
+import { hand, modelUrl, pose } from "@/lib/mediapipe/assets";
+import { preloadLandmarker } from "@/lib/mediapipe/detectors";
 import { warmInference } from "@/lib/inference/client";
 
 export const Route = createFileRoute("/")({
+  head: () => ({
+    links: [hand, pose].map((model) => ({
+      rel: "preload",
+      as: "fetch",
+      crossOrigin: "anonymous",
+      href: modelUrl(model),
+    })),
+  }),
   component: Home,
 });
 
 function Home() {
   useEffect(() => {
-    void preloadLandmarker().catch(() => undefined);
+    void preloadLandmarker();
     void warmInference();
   }, []);
 

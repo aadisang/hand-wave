@@ -12,6 +12,7 @@ import {
 } from "react";
 import type { CaptureKind } from "@/types/capture";
 import { useHandLandmarks } from "@/hooks/use-landmarks";
+import type { Detectors } from "@/lib/mediapipe/detectors";
 import {
   createActiveHandSelector,
   toModelInput,
@@ -21,6 +22,7 @@ import type { Frame } from "@/types/inference";
 import type { FrameMetrics, HandFrame } from "@/types/landmarks";
 
 type Props = {
+  detectors: Detectors;
   videoRef: RefObject<HTMLVideoElement | null>;
   captureKind: CaptureKind;
   draw: boolean;
@@ -33,6 +35,7 @@ const posePointColor = "rgba(96, 165, 250, 0.85)";
 const poseLineColor = "rgba(147, 197, 253, 0.55)";
 
 export function LandmarksOverlay({
+  detectors,
   videoRef,
   captureKind,
   draw,
@@ -73,7 +76,7 @@ export function LandmarksOverlay({
     [captureKind, draw, handSelector, onInferenceFrame, videoRef],
   );
 
-  useHandLandmarks(videoRef, captureKind, onFrame);
+  useHandLandmarks(detectors, videoRef, captureKind, onFrame);
 
   useEffect(() => {
     const canvas = canvasRef.current;

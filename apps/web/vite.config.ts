@@ -4,6 +4,10 @@ import tailwindcss from "@tailwindcss/vite";
 import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
+import { prepareVisionAssets } from "./scripts/vision-assets.ts";
+import { compressedPath } from "./src/lib/mediapipe/assets.ts";
+
+await prepareVisionAssets();
 
 export default defineConfig({
   build: {
@@ -21,7 +25,33 @@ export default defineConfig({
   },
   plugins: [
     tailwindcss(),
-    nitro(),
+    {
+      name: "vision-assets",
+      configureServer(server) {
+        server.middlewares.use(compressedPath, (req, res, next) => {
+          res.setHeader("Content-Encoding", "br");
+          if (req.url?.endsWith(".wasm.br"))
+            res.setHeader("Content-Type", "application/wasm");
+          next();
+        });
+      },
+    },
+    nitro({
+      routeRules: {
+        [`${compressedPath}/models/**`]: {
+          headers: {
+            "Content-Encoding": "br",
+            "Content-Type": "application/octet-stream",
+          },
+        },
+        [`${compressedPath}/wasm/**`]: {
+          headers: {
+            "Content-Encoding": "br",
+            "Content-Type": "application/wasm",
+          },
+        },
+      },
+    }),
     tanstackStart({
       srcDirectory: "src",
       router: {
