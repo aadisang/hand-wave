@@ -88,10 +88,12 @@ jobs:
 
       - name: Build the paired web app
         env:
+          NITRO_PRESET: vercel
           VITE_INFERENCE_URL: ${{ steps.backend.outputs.url }}
         run: |
           pnpm dlx vercel@62.7.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
           pnpm dlx vercel@62.7.0 build --prod --token="$VERCEL_TOKEN"
+          test -s .vercel/output/functions/__server.func/.vc-config.json
 
       - name: Generate workspace
         working-directory: apps/mobile
@@ -158,7 +160,22 @@ jobs:
       - name: Publish the paired web app
         id: web
         run: |
-          url="$(pnpm dlx vercel@62.7.0 deploy --prebuilt --prod --token="$VERCEL_TOKEN")"
+          vercel() { pnpm dlx vercel@62.7.0 --token="$VERCEL_TOKEN" "$@"; }
+          url="$(vercel deploy --prebuilt --prod --skip-domain --json | jq -er '.deployment.url')"
+          check_pages() {
+            local home privacy
+            home="$("$1" /)"
+            privacy="$("$1" /privacy)"
+            grep -Fq '<title>Hand Wave</title>' <<< "$home"
+            grep -Fq '<title>Privacy Policy | Hand Wave</title>' <<< "$privacy"
+          }
+          staged() {
+            vercel curl "$1" --deployment "$url" -- --compressed -fsS
+          }
+          live() { curl -fsS --retry 3 "https://handwave.sh$1"; }
+          check_pages staged
+          vercel promote "$url" --yes
+          check_pages live
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       - name: Release summary
