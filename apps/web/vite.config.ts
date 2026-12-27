@@ -9,6 +9,11 @@ import { compressedPath } from "./src/lib/mediapipe/assets.ts";
 
 await prepareVisionAssets();
 
+const visionHeaders = {
+  "Cache-Control": "public, max-age=31536000, immutable",
+  "Content-Encoding": "br",
+};
+
 export default defineConfig({
   build: {
     cssMinify: "lightningcss",
@@ -40,13 +45,13 @@ export default defineConfig({
       routeRules: {
         [`${compressedPath}/models/**`]: {
           headers: {
-            "Content-Encoding": "br",
+            ...visionHeaders,
             "Content-Type": "application/octet-stream",
           },
         },
         [`${compressedPath}/wasm/**`]: {
           headers: {
-            "Content-Encoding": "br",
+            ...visionHeaders,
             "Content-Type": "application/wasm",
           },
         },
