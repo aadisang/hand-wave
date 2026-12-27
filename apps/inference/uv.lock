@@ -479,7 +479,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.128.0" },
-    { name = "kenlm", url = "https://github.com/kpu/kenlm/archive/refs/heads/master.zip" },
+    { name = "kenlm", url = "https://github.com/kpu/kenlm/archive/4cb443e60b7bf2c0ddf3c745378f76cb59e254e5.zip" },
     { name = "numpy", specifier = ">=1.26,<3" },
     { name = "pyctcdecode", specifier = ">=0.5.0" },
     { name = "pydantic", specifier = ">=2.13,<3" },
@@ -639,8 +639,8 @@ wheels = [
 [[package]]
 name = "kenlm"
 version = "0.2.0"
-source = { url = "https://github.com/kpu/kenlm/archive/refs/heads/master.zip" }
-sdist = { hash = "sha256:f935c2ac0be6dd1bf96a5852973dad6103c48e866cf33532459fb1336bea4bfe" }
+source = { url = "https://github.com/kpu/kenlm/archive/4cb443e60b7bf2c0ddf3c745378f76cb59e254e5.zip" }
+sdist = { hash = "sha256:eea5d0f70513ad6664fb7861bd55af888cbc967eef289a0429f52396f1808a59" }
 
 [[package]]
 name = "markdown-it-py"
