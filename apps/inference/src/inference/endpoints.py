@@ -56,7 +56,7 @@ DeploymentId = Annotated[str, StringConstraints(strip_whitespace=True, min_lengt
 
 
 class BackendManifest(BaseModel):
-    """A verified backend; the Fastfile and E2E runner read the same JSON keys."""
+    """A verified backend for the client builds."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 

@@ -30,7 +30,7 @@ This starts an isolated Modal backend and configures both clients; use `pnpm dev
 
 ## Testing and releases
 
-Run `pnpm test` (or `pnpm test --web-only`) for real-service checks and saved evidence in `artifacts/e2e`; browser checks require `pnpm --filter @hand-wave/web exec playwright install chromium` once.
+Run `pnpm test` for web and inference regressions. Run `WebSocketDeadlineTests` in Xcode for iOS.
 Merging to `main` runs checks, then publishes TestFlight and the website with a backend from the same commit; the **Release** workflow shows progress, results, and downloadable artifacts.
 
 ## Research Credits

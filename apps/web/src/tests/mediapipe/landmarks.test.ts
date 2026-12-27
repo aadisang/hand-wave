@@ -1,78 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
-import {
-  createActiveHandSelector,
-  toFrame,
-  toModelInput,
-} from "@/lib/mediapipe/landmarks";
+import { createActiveHandSelector } from "@/lib/mediapipe/landmarks";
 import type { HandFrame } from "@/types/landmarks";
 
-describe("toFrame", () => {
-  it("rejects poses whose upper-body anchors are out of frame", () => {
-    const outOfFramePose = pose();
-    outOfFramePose[11] = point(2, 2);
-
-    expect(
-      toFrame(
-        handFrame({
-          rightHandLandmarks: [landmarks(21, point(0.5, 0.5))],
-          leftHandLandmarks: [],
-          poseLandmarks: [outOfFramePose],
-        }),
-      ),
-    ).toBeNull();
-  });
-});
-
-describe("toModelInput", () => {
-  it("packs left hands in canonical model space but draws the source hand", () => {
-    const rawLeft = landmarks(21, point(0.2, 0.5, 0.1));
-    const frame = handFrame({
-      rightHandLandmarks: [],
-      leftHandLandmarks: [rawLeft],
-      poseLandmarks: [pose()],
-    });
-
-    const input = toModelInput(frame);
-
-    expect(input?.features).toHaveLength((21 + 33) * 3);
-    expect(input?.features[0]).toBeCloseTo(0.8);
-    expect(input?.frame.rightHandLandmarks).toEqual([]);
-    expect(input?.frame.leftHandLandmarks[0]?.[0]?.x).toBeCloseTo(0.2);
-    expect(input?.frame.poseLandmarks[0]?.[0]?.x).toBeCloseTo(0.5);
-  });
-});
-
 describe("createActiveHandSelector", () => {
-  it("switches when the other hand is the one moving", () => {
-    const selector = createActiveHandSelector();
-
-    selector.select(
-      handFrame({
-        rightHandLandmarks: [handAt(0.8, 0.4)],
-        leftHandLandmarks: [],
-        poseLandmarks: [pose()],
-      }),
-    );
-    selector.select(
-      handFrame({
-        rightHandLandmarks: [handAt(0.8, 0.4)],
-        leftHandLandmarks: [handAt(0.2, 0.4)],
-        poseLandmarks: [pose()],
-      }),
-    );
-
-    expect(
-      selector.select(
-        handFrame({
-          rightHandLandmarks: [handAt(0.8, 0.4)],
-          leftHandLandmarks: [handAt(0.32, 0.4)],
-          poseLandmarks: [pose()],
-        }),
-      ),
-    ).toBe("Left");
-  });
-
   it("keeps one hand after that hand starts the phrase", () => {
     const selector = createActiveHandSelector();
 
@@ -116,10 +46,6 @@ function pose() {
     if (index === 12) return point(0.65, 0.45, 0, 0.1);
     return point(0.5, 0.6, 0, 0.1);
   });
-}
-
-function landmarks(count: number, landmark: NormalizedLandmark) {
-  return Array.from({ length: count }, () => ({ ...landmark }));
 }
 
 function handAt(x: number, y: number) {

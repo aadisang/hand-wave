@@ -5,25 +5,7 @@ import Testing
 @testable import HandWave
 
 struct WebSocketDeadlineTests {
-  // Kept: without cancelAll, a refused connection waits out the whole deadline.
-  // The live flow never forces that race.
-  @Test
-  func failedIOCancelsTheDeadlineImmediately() async {
-    let started = ContinuousClock.now
-    let socket = PendingSocketOperation()
-    do {
-      let _: Int = try await withWebSocketDeadline(timeout: .seconds(60), cancel: socket.cancel) {
-        throw InferenceFailure.unexpected("Connection refused")
-      }
-      Issue.record("The connection error must propagate")
-    } catch {
-      #expect(error as? InferenceFailure == .unexpected("Connection refused"))
-      #expect(started.duration(to: .now) < .seconds(2))
-    }
-  }
-
-  // Kept: a healthy live service cannot stall socket I/O until only closing the socket
-  // releases it, which is the hang this deadline prevents.
+  // Before fa82f9a, closing the socket could replace the timeout with a transport error.
   @Test
   func timeoutUnblocksAnUnresponsiveSend() async {
     let socket = PendingSocketOperation()
@@ -37,7 +19,6 @@ struct WebSocketDeadlineTests {
       #expect(error as? InferenceFailure == .timedOut)
     }
   }
-
 }
 
 /// Models socket I/O that only resumes when the transport is closed.

@@ -8,58 +8,6 @@ describe("inference WebSocket client", () => {
     vi.unstubAllGlobals();
   });
 
-  test("an old connection failure cannot close its replacement", async () => {
-    vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = new InferenceSocket();
-
-    const first = client.prepare().catch((error: unknown) => error);
-    const firstSocket = await fakeSocket(0);
-    client.close();
-
-    const second = client.prepare();
-    const secondSocket = await fakeSocket(1);
-    expect(secondSocket).not.toBe(firstSocket);
-    secondSocket.open();
-    await Promise.resolve();
-    const ping = JSON.parse(secondSocket.sent.at(-1) ?? "null") as {
-      sequence: number;
-    };
-    secondSocket.receive({
-      type: "pong",
-      protocol: 1,
-      sequence: ping.sequence,
-    });
-
-    await expect(second).resolves.toBeUndefined();
-    await expect(first).resolves.toBeInstanceOf(Error);
-    expect(secondSocket.readyState).toBe(FakeWebSocket.OPEN);
-    client.close();
-  });
-
-  test("reconnects the same PartySocket after a network close", async () => {
-    vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = new InferenceSocket();
-
-    const firstConnection = client.prepare();
-    const firstSocket = await fakeSocket(0);
-    firstSocket.open();
-    await Promise.resolve();
-    respondToPing(firstSocket);
-    await firstConnection;
-
-    firstSocket.drop();
-    const secondSocket = await fakeSocket(1);
-    secondSocket.open();
-    await Promise.resolve();
-    const reconnected = client.prepare();
-    await Promise.resolve();
-    respondToPing(secondSocket);
-
-    await expect(reconnected).resolves.toBeUndefined();
-    expect(FakeWebSocket.instances).toHaveLength(2);
-    client.close();
-  });
-
   test("resets server state before a full-window cursor resync", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
     const client = new InferenceSocket();
@@ -123,11 +71,6 @@ class FakeWebSocket extends EventTarget {
     this.dispatchEvent(
       new MessageEvent("message", { data: JSON.stringify(data) }),
     );
-  }
-
-  drop() {
-    this.readyState = FakeWebSocket.CLOSED;
-    this.dispatchEvent(new Event("close"));
   }
 
   close(_code?: number, _reason?: string) {

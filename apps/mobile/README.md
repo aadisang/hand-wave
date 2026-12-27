@@ -16,4 +16,4 @@ Keep `pnpm dev:mobile` running to configure the Debug backend, then open the wor
 moon run mobile:open
 ```
 
-Run `pnpm test --native-only` for the live client/service check and saved `.xcresult` evidence; physical camera-to-speech behavior still needs a device check.
+Run `WebSocketDeadlineTests` in Xcode to verify that a stalled send reports a timeout. Check camera-to-speech behavior on a physical device.

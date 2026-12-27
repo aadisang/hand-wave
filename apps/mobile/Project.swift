@@ -111,14 +111,11 @@ let project = Project(
       product: .unitTests,
       bundleId: "sh.handwave.HandWaveTests",
       deploymentTargets: .iOS("26.0"),
-      infoPlist: .extendingDefault(with: [
-        "HandWaveExpectedDeploymentID": "$(HANDWAVE_DEPLOYMENT_ID)"
-      ]),
+      infoPlist: .default,
       buildableFolders: ["HandWave/Tests"],
       dependencies: [.target(name: "HandWave")],
       settings: .settings(
         base: [
-          "HANDWAVE_DEPLOYMENT_ID": "",
           "FRAMEWORK_SEARCH_PATHS": [
             "$(inherited)",
             "$(PROJECT_DIR)/Pods/MediaPipeTasksCommon/frameworks",
