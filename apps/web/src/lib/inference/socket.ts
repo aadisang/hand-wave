@@ -1,6 +1,11 @@
 import { env } from "@/config/env";
-import { setInferenceConnectionStatus } from "@/lib/inference/connection";
-import type { components } from "@/lib/inference/generated/openapi";
+import { useConnection } from "@/stores/connection";
+import type {
+  ConnectionAttempt,
+  SocketOwner,
+  StreamRequestBody,
+  StreamResponse,
+} from "@/types/socket";
 import type { Frame, RecognizeIn, RecognizeOut } from "@/types/inference";
 import { WebSocket as PartySocket } from "partysocket";
 
@@ -9,30 +14,7 @@ const streamProtocol = 1;
 const streamSubprotocol = "handwave.v1";
 const reconnectCode = 4000;
 
-type StreamResponse = components["schemas"]["StreamResponse"];
-type StreamRequest = components["schemas"]["StreamRequest"];
-type WithoutSequence<T> = T extends { sequence: number }
-  ? Omit<T, "sequence">
-  : never;
-type StreamRequestBody = WithoutSequence<StreamRequest>;
-
-type PendingRequest = {
-  resolve: (response: StreamResponse) => void;
-  reject: (error: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-};
-
-type SocketOwner = {
-  socket: PartySocket;
-  pending: Map<number, PendingRequest>;
-  closed: boolean;
-  ready: boolean;
-};
-
-type ConnectionAttempt = {
-  owner: SocketOwner;
-  promise: Promise<SocketOwner>;
-};
+const setStatus = useConnection.setState;
 
 export class InferenceSocket {
   private owner: SocketOwner | null = null;
@@ -83,7 +65,7 @@ export class InferenceSocket {
     this.needsResync = true;
     if (owner)
       this.discardOwner(owner, new Error("Inference stream was reset"));
-    setInferenceConnectionStatus("idle");
+    setStatus("idle");
   }
 
   private async recognizeNow(
@@ -122,7 +104,7 @@ export class InferenceSocket {
     if (response.type !== "result") {
       const error = new Error("Invalid inference stream response");
       this.discardOwner(owner, error);
-      setInferenceConnectionStatus("error");
+      setStatus("error");
       throw error;
     }
     if (generation !== this.generation || owner !== this.owner) {
@@ -175,7 +157,7 @@ export class InferenceSocket {
     }
     if (this.connectionAttempt) return this.connectionAttempt.promise;
 
-    setInferenceConnectionStatus("connecting");
+    setStatus("connecting");
     const owner = this.owner ?? this.createOwner();
 
     const attempt: ConnectionAttempt = {
@@ -229,14 +211,14 @@ export class InferenceSocket {
       if (owner !== this.owner)
         throw new Error("Inference stream was replaced");
       owner.ready = true;
-      setInferenceConnectionStatus("ready");
+      setStatus("ready");
       return owner;
     } catch (cause) {
       const error = asError(cause, "Inference WebSocket connection failed");
       const wasCurrentOwner = owner === this.owner;
       this.interruptOwner(owner, error);
       if (wasCurrentOwner) {
-        setInferenceConnectionStatus("error");
+        setStatus("error");
         if (owner.socket.readyState === PartySocket.OPEN) {
           owner.socket.reconnect(reconnectCode, "handshake failed");
         }
@@ -282,7 +264,7 @@ export class InferenceSocket {
     owner.socket.addEventListener("open", () => {
       if (owner.closed || owner !== this.owner) return;
       owner.ready = false;
-      setInferenceConnectionStatus("connecting");
+      setStatus("connecting");
     });
     owner.socket.addEventListener("message", (event) => {
       try {
@@ -300,7 +282,7 @@ export class InferenceSocket {
           owner,
           asError(cause, "Invalid inference stream response"),
         );
-        setInferenceConnectionStatus("error");
+        setStatus("error");
       }
     });
     owner.socket.addEventListener("error", () => {
@@ -309,13 +291,13 @@ export class InferenceSocket {
         new Error("Inference WebSocket request failed"),
       );
       if (!owner.closed && owner === this.owner) {
-        setInferenceConnectionStatus("error");
+        setStatus("error");
       }
     });
     owner.socket.addEventListener("close", () => {
       this.interruptOwner(owner, new Error("Inference WebSocket closed"));
       if (!owner.closed && owner === this.owner) {
-        setInferenceConnectionStatus("connecting");
+        setStatus("connecting");
       }
     });
   }
@@ -374,7 +356,7 @@ export class InferenceSocket {
     owner.socket.close(1000, "stream closed");
     if (this.owner !== owner) return;
     this.owner = null;
-    setInferenceConnectionStatus("idle");
+    setStatus("idle");
   }
 }
 

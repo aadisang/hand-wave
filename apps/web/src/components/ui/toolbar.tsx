@@ -21,32 +21,3 @@ export function Toolbar({
     />
   );
 }
-
-export function ToolbarGroup({
-  className,
-  ...props
-}: ToolbarPrimitive.Group.Props): ReactElement {
-  return (
-    <ToolbarPrimitive.Group
-      className={cn("flex items-center gap-1", className)}
-      data-slot="toolbar-group"
-      {...props}
-    />
-  );
-}
-
-export function ToolbarSeparator({
-  className,
-  ...props
-}: ToolbarPrimitive.Separator.Props): ReactElement {
-  return (
-    <ToolbarPrimitive.Separator
-      className={cn(
-        "shrink-0 bg-border data-[orientation=horizontal]:my-0.5 data-[orientation=vertical]:my-1.5 data-[orientation=horizontal]:h-px data-[orientation=horizontal]:w-full data-[orientation=vertical]:w-px data-[orientation=vertical]:not-[[class^='h-']]:not-[[class*='_h-']]:self-stretch",
-        className,
-      )}
-      data-slot="toolbar-separator"
-      {...props}
-    />
-  );
-}

@@ -5,7 +5,7 @@ import viteReact from "@vitejs/plugin-react";
 import { nitro } from "nitro/vite";
 import { defineConfig } from "vite";
 import { prepareVisionAssets } from "./scripts/vision-assets.ts";
-import { compressedPath } from "./src/lib/mediapipe/assets.ts";
+import { modelsPath, wasmModule } from "./src/lib/mediapipe/assets.ts";
 
 await prepareVisionAssets();
 
@@ -15,6 +15,7 @@ const visionHeaders = {
 };
 
 export default defineConfig({
+  worker: { format: "es" },
   build: {
     cssMinify: "lightningcss",
   },
@@ -33,9 +34,10 @@ export default defineConfig({
     {
       name: "vision-assets",
       configureServer(server) {
-        server.middlewares.use(compressedPath, (req, res, next) => {
+        server.middlewares.use("/assets/mediapipe", (req, res, next) => {
+          if (!req.url?.endsWith(".br")) return next();
           res.setHeader("Content-Encoding", "br");
-          if (req.url?.endsWith(".wasm.br"))
+          if (req.url.endsWith(".wasm.br"))
             res.setHeader("Content-Type", "application/wasm");
           next();
         });
@@ -43,13 +45,13 @@ export default defineConfig({
     },
     nitro({
       routeRules: {
-        [`${compressedPath}/models/**`]: {
+        [`${modelsPath}/**`]: {
           headers: {
             ...visionHeaders,
             "Content-Type": "application/octet-stream",
           },
         },
-        [`${compressedPath}/wasm/**`]: {
+        [`${wasmModule}.wasm.br`]: {
           headers: {
             ...visionHeaders,
             "Content-Type": "application/wasm",

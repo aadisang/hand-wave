@@ -1,10 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-type CameraState = {
-  cameraId: string | null;
-  setCameraId: (cameraId: string | null) => void;
-};
+import type { CameraState } from "@/types/capture";
 
 export const useCameraStore = create<CameraState>()(
   persist(

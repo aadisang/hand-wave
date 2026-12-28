@@ -1,189 +1,122 @@
-import { transfer, type Remote } from "comlink";
 import { useEvent } from "@reactuses/core";
+import { transfer } from "comlink";
 import { useEffect, type RefObject } from "react";
-import type { Detectors } from "@/lib/mediapipe/detectors";
 import { useDevStore } from "@/stores/dev-store";
-import type { CaptureKind } from "@/types/capture";
 import type {
+  DetectionRequest,
+  FrameMetrics,
   FrameSink,
-  HandDetectorApi,
-  HandFrame,
-  PoseDetectorApi,
+  PoseLandmarks,
 } from "@/types/landmarks";
+import type { Detectors } from "@/types/vision";
 
-let lastHandTs = 0;
-let lastPoseTs = 0;
-const maxDetectorDimension = 640;
+// MediaPipe requires increasing timestamps even after a camera restart.
+let lastTime = 0;
 
-function nextHandTimestamp(timestamp: number) {
-  lastHandTs = Math.max(timestamp, lastHandTs + 1);
-  return lastHandTs;
-}
-
-function nextPoseTimestamp(timestamp: number) {
-  lastPoseTs = Math.max(timestamp, lastPoseTs + 1);
-  return lastPoseTs;
-}
-
-export function useHandLandmarks(
-  instance: Detectors,
+export function useLandmarks(
+  { hand, pose }: Detectors,
   videoRef: RefObject<HTMLVideoElement | null>,
-  captureKind: CaptureKind,
   onFrame: FrameSink,
-): void {
-  const emitFrame = useEvent(onFrame);
+) {
+  const emit = useEvent(onFrame);
 
   useEffect(() => {
-    let cancelled = false;
-    let rafId = 0;
-    let videoFrameId = 0;
-    let frameCallbackVideo: HTMLVideoElement | null = null;
-    let handInFlight = false;
-    let poseInFlight = false;
-    let handFailureReported = false;
-    let poseFailureReported = false;
-    let latestPose: HandFrame["poseLandmarks"] = [];
-    let lastPresentedFrames = 0;
+    const video = videoRef.current;
+    if (!video) return;
+    const session = new AbortController();
+    let latest: PoseLandmarks = [];
+    let presented = 0;
     useDevStore.getState().resetRates();
 
-    const readHand = async (
-      loaded: Remote<HandDetectorApi>,
-      video: HTMLVideoElement,
-      timestamp: number,
-    ) => {
-      handInFlight = true;
-      const startedAt = performance.now();
-      try {
-        const image = await createDetectorImage(video);
-        if (cancelled) {
-          image.close();
-          return;
-        }
-        const result = await loaded.detect(
-          transfer({ image, timestamp }, [image]),
-        );
-        if (!cancelled) {
-          handFailureReported = false;
-          emitFrame(
-            { ...result.frame, poseLandmarks: latestPose },
-            {
-              detectorRoundTripMs: performance.now() - startedAt,
-              inferenceMs: result.inferenceMs,
-            },
-          );
-        }
-      } catch (error) {
-        if (!cancelled && !handFailureReported) {
-          handFailureReported = true;
-          console.error("Hand landmark detection failed", error);
-        }
-      } finally {
-        handInFlight = false;
-      }
-    };
+    const readHand = reader(session.signal, hand.detect, ({ frame }, metrics) =>
+      emit({ ...frame, poseLandmarks: latest }, metrics),
+    );
+    const readPose = reader(
+      session.signal,
+      pose.detect,
+      ({ poseLandmarks }, metrics) => {
+        latest = poseLandmarks;
+        const dev = useDevStore.getState();
+        if (dev.enabled) dev.pushPose(performance.now(), metrics);
+      },
+    );
 
-    const readPose = async (
-      loaded: Remote<PoseDetectorApi>,
-      video: HTMLVideoElement,
-      timestamp: number,
-    ) => {
-      poseInFlight = true;
-      const startedAt = performance.now();
-      try {
-        const image = await createDetectorImage(video);
-        if (cancelled) {
-          image.close();
-          return;
-        }
-        const result = await loaded.detect(
-          transfer({ image, timestamp }, [image]),
-        );
-        if (!cancelled) {
-          poseFailureReported = false;
-          latestPose = result.poseLandmarks;
-          const dev = useDevStore.getState();
-          if (dev.enabled) {
-            const completedAt = performance.now();
-            dev.pushPose(completedAt, {
-              detectorRoundTripMs: completedAt - startedAt,
-              inferenceMs: result.inferenceMs,
-            });
-          }
-        }
-      } catch (error) {
-        if (!cancelled && !poseFailureReported) {
-          poseFailureReported = true;
-          console.error("Pose landmark detection failed", error);
-        }
-      } finally {
-        poseInFlight = false;
-      }
-    };
-
-    const tickVideoFrame: VideoFrameRequestCallback = (now, metadata) => {
-      if (cancelled) return;
-
+    const tick: VideoFrameRequestCallback = (now, { presentedFrames }) => {
+      id = video.requestVideoFrameCallback(tick);
+      if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
       const dev = useDevStore.getState();
       if (dev.enabled) {
-        const presentedFrames = metadata.presentedFrames;
-        const frameCount =
-          lastPresentedFrames > 0 && presentedFrames > lastPresentedFrames
-            ? presentedFrames - lastPresentedFrames
-            : 1;
-        lastPresentedFrames = presentedFrames;
-        dev.pushPresentedFrames(frameCount, now);
+        const count = presented ? Math.max(1, presentedFrames - presented) : 1;
+        dev.pushPresentedFrames(count, now);
+        presented = presentedFrames;
       }
-
-      const video = videoRef.current;
-      if (!video) return;
-      if (video.readyState >= 2) {
-        if (!handInFlight) {
-          void readHand(instance.hand, video, nextHandTimestamp(now));
-        }
-        if (!poseInFlight) {
-          void readPose(instance.pose, video, nextPoseTimestamp(now));
-        }
-      }
-      videoFrameId = video.requestVideoFrameCallback(tickVideoFrame);
+      lastTime = Math.max(now, lastTime + 1);
+      readHand(video, lastTime);
+      readPose(video, lastTime);
     };
-
-    const waitForVideo = () => {
-      if (cancelled) return;
-
-      const video = videoRef.current;
-      if (!video || video.readyState < 2) {
-        rafId = requestAnimationFrame(waitForVideo);
-        return;
-      }
-
-      frameCallbackVideo = video;
-      videoFrameId = video.requestVideoFrameCallback(tickVideoFrame);
+    // The first decoded frame can precede playback on a newly attached stream.
+    let id = 0;
+    const start = () => {
+      id = video.requestVideoFrameCallback(tick);
     };
-
-    waitForVideo();
-
+    if (!video.paused && video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA)
+      start();
+    else
+      video.addEventListener("playing", start, {
+        once: true,
+        signal: session.signal,
+      });
     return () => {
-      cancelled = true;
+      session.abort();
+      video.cancelVideoFrameCallback(id);
       useDevStore.getState().resetRates();
-      void instance.hand.reset();
-      void instance.pose.reset();
-      if (rafId) cancelAnimationFrame(rafId);
-      if (videoFrameId && frameCallbackVideo) {
-        frameCallbackVideo.cancelVideoFrameCallback(videoFrameId);
-      }
+      void hand.reset();
+      void pose.reset();
     };
-  }, [instance, videoRef, captureKind, emitFrame]);
+  }, [hand, pose, videoRef, emit]);
 }
 
-function createDetectorImage(video: HTMLVideoElement) {
-  const width = video.videoWidth;
-  const height = video.videoHeight;
-  const largest = Math.max(width, height);
-  if (!largest || largest <= maxDetectorDimension) {
-    return createImageBitmap(video);
+// Each worker skips frames while busy. A slow pose must not block hand tracking.
+function reader<T extends { inferenceMs: number }>(
+  signal: AbortSignal,
+  detect: (request: DetectionRequest) => Promise<T>,
+  receive: (result: T, metrics: FrameMetrics) => void,
+) {
+  let busy = false;
+  let failed = false;
+
+  async function read(video: HTMLVideoElement, timestamp: number) {
+    const start = performance.now();
+    const image = await snapshot(video);
+    if (signal.aborted) return image.close();
+    const result = await detect(transfer({ image, timestamp }, [image]));
+    if (signal.aborted) return;
+    receive(result, {
+      detectorRoundTripMs: performance.now() - start,
+      inferenceMs: result.inferenceMs,
+    });
+    failed = false;
   }
 
-  const scale = maxDetectorDimension / largest;
+  return (video: HTMLVideoElement, timestamp: number) => {
+    if (busy) return;
+    busy = true;
+    void read(video, timestamp)
+      .catch((error) => {
+        if (!signal.aborted && !failed)
+          console.error("Landmark detection failed", error);
+        failed = true;
+      })
+      .finally(() => {
+        busy = false;
+      });
+  };
+}
+
+function snapshot(video: HTMLVideoElement) {
+  const { videoWidth: width, videoHeight: height } = video;
+  const scale = 640 / Math.max(width, height);
+  if (scale >= 1) return createImageBitmap(video);
   return createImageBitmap(video, {
     resizeWidth: Math.max(1, Math.round(width * scale)),
     resizeHeight: Math.max(1, Math.round(height * scale)),

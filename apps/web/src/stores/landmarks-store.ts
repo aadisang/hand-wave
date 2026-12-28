@@ -1,9 +1,6 @@
 import { create } from "zustand";
 
-type LandmarksState = {
-  draw: boolean;
-  toggleDraw: () => void;
-};
+import type { LandmarksState } from "@/types/landmarks";
 
 export const useLandmarksStore = create<LandmarksState>((set) => ({
   draw: true,

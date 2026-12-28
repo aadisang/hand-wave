@@ -1,16 +1,11 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import type { Frame } from "@/types/inference";
-import type { HandFrame, HandSide } from "@/types/landmarks";
-
-export type ModelInput = {
-  features: Frame;
-  frame: HandFrame;
-};
-
-export type ActiveHandSelector = {
-  select: (frame: HandFrame) => HandSide | null;
-  reset: () => void;
-};
+import type {
+  HandFrame,
+  HandSide,
+  ModelInput,
+  ActiveHandSelector,
+} from "@/types/landmarks";
 
 const handCount = 21;
 const poseCount = 33;
@@ -94,11 +89,6 @@ export function createActiveHandSelector(): ActiveHandSelector {
         ...(left ? { Left: left } : {}),
       };
       return next;
-    },
-    reset() {
-      active = null;
-      locked = false;
-      previous = {};
     },
   };
 }

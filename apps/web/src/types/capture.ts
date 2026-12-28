@@ -1,3 +1,8 @@
+export type CameraState = {
+  cameraId: string | null;
+  setCameraId: (cameraId: string | null) => void;
+};
+
 export type CaptureKind = "camera" | "screen";
 
 export type CaptureRequest =
@@ -5,19 +10,18 @@ export type CaptureRequest =
   | { kind: "screen" };
 
 export type CaptureState =
-  | { status: "idle" }
-  | ({ status: "starting" } & CaptureRequest)
-  | ({
+  | { intent: null; status: "idle" }
+  | { intent: null; status: "error"; message: string }
+  | { intent: CaptureRequest; status: "starting" }
+  | {
+      intent: CaptureRequest;
       status: "live";
-      frameRate: number | null;
       stream: MediaStream;
-    } & CaptureRequest)
-  | { status: "error"; message: string };
+      frameRate: number | null;
+    };
 
-export type CaptureSession = {
+export type CaptureSession = CameraState & {
   state: CaptureState;
-  cameraId: string | null;
   start: (kind: CaptureKind) => void;
   stop: () => void;
-  setCameraId: (cameraId: string | null) => void;
 };

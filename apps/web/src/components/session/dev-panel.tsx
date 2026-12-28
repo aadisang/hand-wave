@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
 import { useDevStore } from "@/stores/dev-store";
 import type { DevRecording, DevTrace } from "@/types/dev";
+import { Row } from "./row";
 
 type Props = {
   live: boolean;
@@ -12,28 +13,22 @@ type Props = {
 };
 
 export function DevPanel({ live, trackFps }: Props) {
-  const enabled = useDevStore((s) => s.enabled);
-
-  if (!enabled) return null;
-
-  return <DevPanelContent live={live} trackFps={trackFps} />;
-}
-
-function DevPanelContent({ live, trackFps }: Props) {
-  const frame = useDevStore((s) => s.frame);
-  const pipelineFps = useDevStore((s) => s.pipelineFps);
-  const poseFps = useDevStore((s) => s.poseFps);
-  const presentedFps = useDevStore((s) => s.presentedFps);
-  const detectorRoundTripMs = useDevStore((s) => s.detectorRoundTripMs);
-  const inferenceMs = useDevStore((s) => s.inferenceMs);
-  const poseRoundTripMs = useDevStore((s) => s.poseRoundTripMs);
-  const poseInferenceMs = useDevStore((s) => s.poseInferenceMs);
-  const traces = useDevStore((s) => s.traces);
-  const recording = useDevStore((s) => s.recording);
-  const recordings = useDevStore((s) => s.recordings);
-  const startRecording = useDevStore((s) => s.startRecording);
-  const stopRecording = useDevStore((s) => s.stopRecording);
-  const markBoundary = useDevStore((s) => s.markBoundary);
+  const {
+    frame,
+    pipelineFps,
+    poseFps,
+    presentedFps,
+    detectorRoundTripMs,
+    inferenceMs,
+    poseRoundTripMs,
+    poseInferenceMs,
+    traces,
+    recording,
+    recordings,
+    startRecording,
+    stopRecording,
+    markBoundary,
+  } = useDevStore();
   const [batchText, setBatchText] = useState("");
   const [batchIndex, setBatchIndex] = useState<number | null>(null);
   const batchLabels = useMemo(() => parseBatchLabels(batchText), [batchText]);
@@ -206,13 +201,4 @@ function createTraceExport(traces: DevTrace[], recordings: DevRecording[]) {
     traces,
     recordings,
   };
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="tabular-nums">{value}</span>
-    </div>
-  );
 }

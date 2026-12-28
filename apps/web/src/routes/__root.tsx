@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
-import { createRootRoute } from "@tanstack/react-router";
+import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { NotFound } from "@/components/app/not-found";
-import { RootComponent, RootDocument } from "@/components/app/root-route";
+import { RootDocument } from "@/components/app/document";
 import { appJsonLd, homeUrl, site } from "@/config/site";
 import appCss from "./globals.css?url";
 
@@ -41,7 +41,7 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  component: RootComponent,
+  component: Outlet,
   notFoundComponent: NotFound,
   shellComponent: RootDocument,
 });

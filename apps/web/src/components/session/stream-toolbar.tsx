@@ -11,25 +11,14 @@ import {
 } from "lucide-react";
 import { domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
 import { useHotkey } from "@tanstack/react-hotkeys";
-import {
-  Fragment,
-  memo,
-  useCallback,
-  useState,
-  type ReactElement,
-} from "react";
-import { Button, ButtonLink } from "@/components/ui/button";
-import {
-  Toolbar,
-  ToolbarGroup,
-  ToolbarSeparator,
-} from "@/components/ui/toolbar";
-import {
-  Tooltip,
-  TooltipPopup,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
+import { Fragment, memo, useCallback, useState } from "react";
+import { Toolbar as BaseToolbar } from "@base-ui/react/toolbar";
+import { Tooltip as BaseTooltip } from "@base-ui/react/tooltip";
+import { Button } from "@/components/ui/button";
+import { ButtonLink } from "@/components/ui/button-link";
+import { Toolbar } from "@/components/ui/toolbar";
+import { Divider } from "@/components/ui/divider";
+import { Tooltip } from "@/components/ui/tooltip";
 import { duration, easeOut } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import type { CaptureSession } from "@/types/capture";
@@ -37,7 +26,7 @@ import { useDevStore } from "@/stores/dev-store";
 import { useLandmarksStore } from "@/stores/landmarks-store";
 import { CameraSelect } from "./camera-select";
 
-const repositoryUrl = "https://github.com/sinarck/hand-wave";
+const repositoryUrl = "https://github.com/aadisang/hand-wave";
 
 const shown = { opacity: 1, transform: "translate3d(0, 0, 0)" };
 const hiddenState = { opacity: 0, transform: "translate3d(0, 12px, 0)" };
@@ -65,8 +54,8 @@ export const StreamToolbar = memo(function StreamToolbar({
   const { cameraId, setCameraId, start, state, stop } = capture;
   const startScreen = useCallback(() => start("screen"), [start]);
   const startCamera = useCallback(() => start("camera"), [start]);
-  const isCapturing = state.status === "live" || state.status === "starting";
-  const isCamera = isCapturing && state.kind === "camera";
+  const isCapturing = state.intent !== null;
+  const isCamera = state.intent?.kind === "camera";
   const landmarksLabel = drawLandmarks ? "Hide landmarks" : "Show landmarks";
   const devLabel = devEnabled ? "Hide dev panel" : "Show dev panel";
   const fullLabel = full ? "Exit fullscreen" : "Enter fullscreen";
@@ -122,7 +111,7 @@ export const StreamToolbar = memo(function StreamToolbar({
   return (
     <div className="pointer-events-none absolute right-0 bottom-4 left-0 z-20 flex justify-center px-3 sm:bottom-5">
       <LazyMotion features={domAnimation}>
-        <TooltipProvider delay={350}>
+        <BaseTooltip.Provider delay={350}>
           <m.div
             animate={motionState}
             className={cn(
@@ -153,56 +142,44 @@ export const StreamToolbar = memo(function StreamToolbar({
               aria-label="Stream controls"
               className="min-h-control-center w-fit max-w-toolbar-inset flex-nowrap items-center justify-center gap-1 px-1.5 py-1"
             >
-              <ToolbarGroup className="shrink-0 justify-center">
+              <BaseToolbar.Group className="flex shrink-0 items-center justify-center gap-1">
                 {isCapturing ? (
-                  <ControlTooltip key="stop-sharing" label="Stop sharing">
-                    <TooltipTrigger
-                      render={
-                        <Button
-                          aria-label="Stop sharing"
-                          onClick={stop}
-                          size="icon-sm"
-                          variant="destructive"
-                        />
-                      }
+                  <Tooltip key="stop-sharing" label="Stop sharing">
+                    <Button
+                      aria-label="Stop sharing"
+                      onClick={stop}
+                      size="icon-sm"
+                      variant="destructive"
                     >
                       <CircleStop />
-                    </TooltipTrigger>
-                  </ControlTooltip>
+                    </Button>
+                  </Tooltip>
                 ) : (
                   <Fragment key="start-actions">
-                    <ControlTooltip label="Share screen">
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            aria-label="Share screen"
-                            onClick={startScreen}
-                            size="sm"
-                          />
-                        }
+                    <Tooltip label="Share screen">
+                      <Button
+                        aria-label="Share screen"
+                        onClick={startScreen}
+                        size="sm"
                       >
                         <Share2 />
                         <span className="hidden sm:inline">Share Screen</span>
-                      </TooltipTrigger>
-                    </ControlTooltip>
-                    <ControlTooltip label="Start camera">
-                      <TooltipTrigger
-                        render={
-                          <Button
-                            aria-label="Start camera"
-                            onClick={startCamera}
-                            size="sm"
-                            variant="outline"
-                          />
-                        }
+                      </Button>
+                    </Tooltip>
+                    <Tooltip label="Start camera">
+                      <Button
+                        aria-label="Start camera"
+                        onClick={startCamera}
+                        size="sm"
+                        variant="outline"
                       >
                         <Video />
                         <span className="hidden sm:inline">Start Camera</span>
-                      </TooltipTrigger>
-                    </ControlTooltip>
+                      </Button>
+                    </Tooltip>
                   </Fragment>
                 )}
-              </ToolbarGroup>
+              </BaseToolbar.Group>
 
               {isCamera && (
                 <CameraSelect
@@ -212,91 +189,60 @@ export const StreamToolbar = memo(function StreamToolbar({
                 />
               )}
 
-              <ToolbarSeparator orientation="vertical" />
+              <Divider />
 
-              <ControlTooltip label={landmarksLabel}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={landmarksLabel}
-                      aria-pressed={drawLandmarks}
-                      onClick={toggleLandmarks}
-                      size="icon-sm"
-                      variant={drawLandmarks ? "secondary" : "ghost"}
-                    />
-                  }
+              <Tooltip label={landmarksLabel}>
+                <Button
+                  aria-label={landmarksLabel}
+                  aria-pressed={drawLandmarks}
+                  onClick={toggleLandmarks}
+                  size="icon-sm"
+                  variant={drawLandmarks ? "secondary" : "ghost"}
                 >
                   {drawLandmarks ? <Eye /> : <EyeOff />}
-                </TooltipTrigger>
-              </ControlTooltip>
+                </Button>
+              </Tooltip>
 
-              <ControlTooltip label={devLabel}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={devLabel}
-                      aria-pressed={devEnabled}
-                      onClick={toggleDev}
-                      size="icon-sm"
-                      variant={devEnabled ? "secondary" : "ghost"}
-                    />
-                  }
+              <Tooltip label={devLabel}>
+                <Button
+                  aria-label={devLabel}
+                  aria-pressed={devEnabled}
+                  onClick={toggleDev}
+                  size="icon-sm"
+                  variant={devEnabled ? "secondary" : "ghost"}
                 >
                   <Bug />
-                </TooltipTrigger>
-              </ControlTooltip>
+                </Button>
+              </Tooltip>
 
-              <ControlTooltip label="Star on GitHub">
-                <TooltipTrigger
-                  render={
-                    <ButtonLink
-                      aria-label="Star hand-wave on GitHub"
-                      className="max-sm:hidden"
-                      href={repositoryUrl}
-                      rel="noreferrer"
-                      size="icon-sm"
-                      target="_blank"
-                      variant="ghost"
-                    />
-                  }
+              <Tooltip label="Star on GitHub">
+                <ButtonLink
+                  aria-label="Star hand-wave on GitHub"
+                  className="max-sm:hidden"
+                  href={repositoryUrl}
+                  rel="noreferrer"
+                  size="icon-sm"
+                  target="_blank"
+                  variant="ghost"
                 >
                   <Star />
-                </TooltipTrigger>
-              </ControlTooltip>
+                </ButtonLink>
+              </Tooltip>
 
-              <ControlTooltip label={fullLabel}>
-                <TooltipTrigger
-                  render={
-                    <Button
-                      aria-label={fullLabel}
-                      onClick={onFull}
-                      size="icon-sm"
-                      variant="ghost"
-                    />
-                  }
+              <Tooltip label={fullLabel}>
+                <Button
+                  aria-label={fullLabel}
+                  onClick={onFull}
+                  size="icon-sm"
+                  variant="ghost"
                 >
                   {full ? <Minimize /> : <Maximize />}
-                </TooltipTrigger>
-              </ControlTooltip>
+                </Button>
+              </Tooltip>
             </Toolbar>
           </m.div>
-        </TooltipProvider>
+        </BaseTooltip.Provider>
       </LazyMotion>
     </div>
   );
 });
-
-function ControlTooltip({
-  children,
-  label,
-}: {
-  children: ReactElement;
-  label: string;
-}): ReactElement {
-  return (
-    <Tooltip>
-      {children}
-      <TooltipPopup>{label}</TooltipPopup>
-    </Tooltip>
-  );
-}
