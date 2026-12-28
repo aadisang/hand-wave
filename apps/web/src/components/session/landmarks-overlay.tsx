@@ -11,8 +11,8 @@ import {
   type RefObject,
 } from "react";
 import type { CaptureKind } from "@/types/capture";
-import { useHandLandmarks } from "@/hooks/use-landmarks";
-import type { Detectors } from "@/lib/mediapipe/detectors";
+import { useLandmarks } from "@/hooks/use-landmarks";
+import type { Detectors } from "@/types/vision";
 import {
   createActiveHandSelector,
   toModelInput,
@@ -76,16 +76,12 @@ export function LandmarksOverlay({
     [captureKind, draw, handSelector, onInferenceFrame, videoRef],
   );
 
-  useHandLandmarks(detectors, videoRef, captureKind, onFrame);
+  useLandmarks(detectors, videoRef, onFrame);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     return () => clearCanvas(canvas);
   }, []);
-
-  useEffect(() => {
-    handSelector.reset();
-  }, [captureKind, handSelector]);
 
   useEffect(() => {
     if (!draw && canvasDirtyRef.current) {

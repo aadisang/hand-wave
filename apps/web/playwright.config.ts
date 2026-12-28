@@ -47,8 +47,8 @@ export default defineConfig({
     launchOptions: {
       args: [
         "--use-fake-device-for-media-stream",
-        // Let Chromium select the GPU. Forcing software rendering can stall
-        // WebGL initialization when retrying with a live video preview.
+        "--use-gl=angle",
+        "--use-angle=swiftshader",
         "--enable-unsafe-swiftshader",
       ],
     },

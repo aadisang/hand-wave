@@ -1,4 +1,21 @@
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import type { Frame } from "./inference";
+import type { OneEuroFilter } from "1eurofilter";
+import type { cfg } from "@hand-wave/contract";
+
+export type LandmarksState = {
+  draw: boolean;
+  toggleDraw: () => void;
+};
+
+export type ModelInput = { features: Frame; frame: HandFrame };
+export type ActiveHandSelector = {
+  select: (frame: HandFrame) => HandSide | null;
+};
+export type PoseLandmarks = HandFrame["poseLandmarks"];
+export type SmoothKind = keyof typeof cfg.mp.smooth;
+export type SmoothParams = (typeof cfg.mp.smooth)[SmoothKind];
+export type Filters = Record<"x" | "y" | "z", OneEuroFilter>;
 
 export type HandSide = "Left" | "Right";
 

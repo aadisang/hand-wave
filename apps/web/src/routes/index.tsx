@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { Stage } from "@/components/session/stage-view";
+import { useQuery } from "@tanstack/react-query";
+import { Stage } from "@/components/session/stage";
 import { hand, modelUrl, pose } from "@/lib/mediapipe/assets";
-import { preloadLandmarker } from "@/lib/mediapipe/detectors";
-import { warmInference } from "@/lib/inference/client";
+import { warmup } from "@/queries/inference";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -18,10 +17,7 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
-  useEffect(() => {
-    void preloadLandmarker();
-    void warmInference();
-  }, []);
+  useQuery(warmup);
 
   return (
     <div className="dark flex h-svh flex-col overflow-hidden bg-background p-3 text-foreground">

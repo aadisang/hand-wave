@@ -1,5 +1,5 @@
 import type { components } from "@/lib/inference/generated/openapi";
-import type { Prediction as DetectionPrediction } from "@/types/detections";
+export type Connection = "idle" | "connecting" | "ready" | "error";
 
 export type Frame = components["schemas"]["LandmarkFrameItem"];
 export type InferOut = components["schemas"]["PredictOut"];
@@ -51,16 +51,12 @@ export type FinalizeTrace = {
 
 export type EndpointReason = "idle" | "landmark-lost";
 
-export function toDetectionPrediction(
-  prediction: WirePrediction | null | undefined,
-  processingTimeMs = 0,
-  committed = false,
-): DetectionPrediction | null {
-  if (!prediction) return null;
-  return {
-    text: prediction.label,
-    confidence: prediction.confidence,
-    processingTimeMs,
-    committed,
-  };
-}
+export type RequestPhase =
+  | { kind: "idle" }
+  | { kind: "decode"; id: number; epoch: number }
+  | { kind: "finalize"; id: number; epoch: number };
+export type PendingFinalize = {
+  context: RecognitionContext;
+  frames: Frame[];
+  epoch: number;
+};

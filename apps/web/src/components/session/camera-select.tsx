@@ -1,14 +1,11 @@
 import { useMediaDevices } from "@reactuses/core";
 import { memo } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
-import { ToolbarSeparator } from "@/components/ui/toolbar";
+import { Select } from "@base-ui/react/select";
+import { ChevronsUpDownIcon } from "lucide-react";
+import { SelectContent } from "@/components/ui/select-content";
+import { SelectItem } from "@/components/ui/select-item";
+import { Tooltip } from "@/components/ui/tooltip";
+import { Divider } from "@/components/ui/divider";
 
 type Props = {
   cameraId: string | null;
@@ -43,7 +40,7 @@ export const CameraSelect = memo(function CameraSelect({
   if (cameras.length < 2) {
     return (
       <>
-        <ToolbarSeparator orientation="vertical" />
+        <Divider />
         <div
           aria-disabled="true"
           className="inline-flex min-h-8 shrink-0 items-center justify-between truncate rounded-lg border border-input bg-overlay px-2.5 text-sm text-muted-foreground shadow-xs/5"
@@ -57,32 +54,29 @@ export const CameraSelect = memo(function CameraSelect({
 
   return (
     <>
-      <ToolbarSeparator orientation="vertical" />
-      <Select
+      <Divider />
+      <Select.Root
         onOpenChange={onOpenChange}
         onValueChange={setCameraId}
         value={cameraId}
       >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <SelectTrigger
-                className="min-w-0 border-input bg-overlay"
-                size="sm"
-                style={{ width: triggerWidth }}
-              />
-            }
+        <Tooltip label={selectedLabel}>
+          <Select.Trigger
+            className="inline-flex min-h-8 min-w-0 select-none items-center justify-between gap-1.5 rounded-lg border border-input bg-overlay px-2.5 text-left text-sm text-foreground shadow-xs/5 outline-none transition-[background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 motion-reduce:transition-none"
+            style={{ width: triggerWidth }}
           >
-            <SelectValue placeholder="Select camera">
-              {(value) => {
-                if (typeof value !== "string") return null;
-                const index = cameras.findIndex((d) => d.deviceId === value);
-                if (index === -1) return null;
-                return triggerLabelFor(labelFor(cameras[index], index));
-              }}
-            </SelectValue>
-          </TooltipTrigger>
-          <TooltipPopup>{selectedLabel}</TooltipPopup>
+            <Select.Value
+              className="flex-1 truncate data-placeholder:text-muted-foreground"
+              placeholder="Select camera"
+            >
+              {selectedIndex < 0
+                ? selectedLabel
+                : triggerLabelFor(selectedLabel)}
+            </Select.Value>
+            <Select.Icon>
+              <ChevronsUpDownIcon className="-me-1 size-4 opacity-80" />
+            </Select.Icon>
+          </Select.Trigger>
         </Tooltip>
         <SelectContent>
           {cameras.map((device, index) => (
@@ -91,7 +85,7 @@ export const CameraSelect = memo(function CameraSelect({
             </SelectItem>
           ))}
         </SelectContent>
-      </Select>
+      </Select.Root>
     </>
   );
 });

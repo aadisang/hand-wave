@@ -22,19 +22,27 @@ import type {
   StreamCtrl,
   WireDecodeTrace,
   WireFinalizeTrace,
+  WirePrediction,
+  RequestPhase,
+  PendingFinalize,
 } from "@/types/inference";
-import { toDetectionPrediction } from "@/types/inference";
+import type { Prediction } from "@/types/detections";
+
+function toDetectionPrediction(
+  prediction: WirePrediction | null | undefined,
+  processingTimeMs = 0,
+  committed = false,
+): Prediction | null {
+  if (!prediction) return null;
+  return {
+    text: prediction.label,
+    confidence: prediction.confidence,
+    processingTimeMs,
+    committed,
+  };
+}
 
 export function createStreamCtrl(): StreamCtrl {
-  type RequestPhase =
-    | { kind: "idle" }
-    | { kind: "decode"; id: number; epoch: number }
-    | { kind: "finalize"; id: number; epoch: number };
-  type PendingFinalize = {
-    context: RecognitionContext;
-    frames: Frame[];
-    epoch: number;
-  };
   const {
     holdMs,
     idleMs,

@@ -84,24 +84,13 @@ function captureErrorMessage(kind: CaptureKind, error: unknown) {
 }
 
 export function useCaptureSession(): CaptureSession {
-  type CaptureMachine =
-    | { intent: null; phase: "idle" }
-    | { intent: null; phase: "error"; message: string }
-    | { intent: CaptureRequest; phase: "starting" }
-    | {
-        intent: CaptureRequest;
-        phase: "live";
-        stream: MediaStream;
-        frameRate: number | null;
-      };
-
-  const [machine, setMachine] = useState<CaptureMachine>({
+  const [state, setState] = useState<CaptureState>({
     intent: null,
-    phase: "idle",
+    status: "idle",
   });
   const cameraId = useCameraStore((store) => store.cameraId);
   const setCameraPreference = useCameraStore((store) => store.setCameraId);
-  const intent = machine.intent;
+  const { intent } = state;
 
   useEffect(() => {
     if (!intent) return;
@@ -117,14 +106,9 @@ export function useCaptureSession(): CaptureSession {
         }
 
         active = next.stream;
-        setMachine((current) =>
+        setState((current) =>
           current.intent === intent
-            ? {
-                intent,
-                phase: "live",
-                stream: next.stream,
-                frameRate: next.frameRate,
-              }
+            ? { intent, status: "live", ...next }
             : current,
         );
 
@@ -138,14 +122,14 @@ export function useCaptureSession(): CaptureSession {
         }
 
         next.stream.getVideoTracks().forEach((track) => {
-          track.onended = () => setMachine({ intent: null, phase: "idle" });
+          track.onended = () => setState({ intent: null, status: "idle" });
         });
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        setMachine({
+        setState({
           intent: null,
-          phase: "error",
+          status: "error",
           message: captureErrorMessage(intent.kind, err),
         });
       });
@@ -161,48 +145,32 @@ export function useCaptureSession(): CaptureSession {
 
   const start = useCallback(
     (kind: CaptureKind) => {
-      setMachine({
+      setState({
         intent: kind === "camera" ? { kind, cameraId } : { kind },
-        phase: "starting",
+        status: "starting",
       });
     },
     [cameraId],
   );
 
   const stop = useCallback(() => {
-    setMachine({ intent: null, phase: "idle" });
+    setState({ intent: null, status: "idle" });
   }, []);
 
   const setCameraId = useCallback(
     (next: string | null) => {
       setCameraPreference(next);
-      setMachine((current) =>
+      setState((current) =>
         current.intent?.kind === "camera"
           ? {
               intent: { ...current.intent, cameraId: next },
-              phase: "starting",
+              status: "starting",
             }
           : current,
       );
     },
     [setCameraPreference],
   );
-
-  const state = useMemo<CaptureState>(() => {
-    if (machine.phase === "idle") return { status: "idle" };
-    if (machine.phase === "error") {
-      return { status: "error", message: machine.message };
-    }
-    if (machine.phase === "starting") {
-      return { status: "starting", ...machine.intent };
-    }
-    return {
-      status: "live",
-      ...machine.intent,
-      frameRate: machine.frameRate,
-      stream: machine.stream,
-    };
-  }, [machine]);
 
   return useMemo(
     () => ({ state, cameraId, start, stop, setCameraId }),

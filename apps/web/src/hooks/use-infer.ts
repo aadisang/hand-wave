@@ -1,18 +1,9 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { createStreamCtrl } from "@/lib/inference/stream";
-import {
-  getInferenceConnectionStatus,
-  subscribeInferenceConnection,
-} from "@/lib/inference/connection";
 import type { Frame, StreamCtrl } from "@/types/inference";
 
 export function useInfer(live: boolean, boundary: number) {
   const ctrlRef = useRef<StreamCtrl | null>(null);
-  const connectionStatus = useSyncExternalStore(
-    subscribeInferenceConnection,
-    getInferenceConnectionStatus,
-    getInferenceConnectionStatus,
-  );
 
   useEffect(() => {
     if (!live) return;
@@ -31,12 +22,7 @@ export function useInfer(live: boolean, boundary: number) {
     ctrlRef.current?.reset();
   }, [boundary]);
 
-  const accept = useCallback((frame: Frame | null) => {
+  return useCallback((frame: Frame | null) => {
     ctrlRef.current?.accept(frame);
   }, []);
-
-  return {
-    accept,
-    status: live ? connectionStatus : "idle",
-  };
 }

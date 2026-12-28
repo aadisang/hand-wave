@@ -1,16 +1,9 @@
 import { OneEuroFilter } from "1eurofilter";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { cfg } from "@hand-wave/contract";
+import type { SmoothKind, SmoothParams, Filters } from "@/types/landmarks";
 
 const smoothing = cfg.mp.smooth;
-
-type SmoothKind = keyof typeof smoothing;
-type SmoothParams = (typeof smoothing)[SmoothKind];
-type Filters = {
-  x: OneEuroFilter;
-  y: OneEuroFilter;
-  z: OneEuroFilter;
-};
 
 export function createSmoother(kind: SmoothKind) {
   const params = smoothing[kind];
