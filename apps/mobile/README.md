@@ -1,19 +1,20 @@
 # Outfielder for iOS
 
-SwiftUI iOS client for camera-stream sign recognition with Meta Wearables DAT SDK 1.0.0.
+Outfielder uses the camera on an iPhone or Meta glasses to recognize signs.
 
 ## Setup
 
-Requires Xcode 26 or later, Tuist, and CocoaPods; add Meta credentials and your Apple development team to the local configuration:
+Install Xcode 26 or later, Tuist, and CocoaPods.
+
+1. Complete the [setup procedure](../../README.MD#setup).
+2. Copy the configuration file from the root directory:
 
 ```sh
 cp apps/mobile/Configurations/HandWave.xcconfig.example apps/mobile/Configurations/HandWave.xcconfig
 ```
 
-Keep `pnpm dev:mobile` running to configure the Debug backend, then open the workspace from the repository root:
+3. Enter your Meta credentials and Apple team ID in `HandWave.xcconfig`.
+4. Run `pnpm dev:mobile` to start the service.
+5. In a second terminal, run `moon run mobile:open` from the root directory.
 
-```sh
-moon run mobile:open
-```
-
-Run `pnpm test --native-only` for the live client/service check and saved `.xcresult` evidence; physical camera-to-speech behavior still needs a device check.
+Run `pnpm test --native-only` to test the app and the service. Use an iPhone to check the camera and speech output.
