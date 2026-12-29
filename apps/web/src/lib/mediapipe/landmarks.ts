@@ -1,3 +1,4 @@
+import { model } from "@/config/model";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import type {
   ActiveHandSelector,
@@ -7,8 +8,6 @@ import type {
   ModelInput,
 } from "@/types/landmarks";
 
-const handCount = 21;
-const poseCount = 33;
 const anchors = [0, 11, 12];
 const min = -0.15;
 const max = 1.15;
@@ -37,10 +36,10 @@ export function toInput(
   const source = [...hand, ...pose];
   const points = side === "Left" ? source.map(mirror) : source;
   if (
-    hand.length !== handCount ||
-    pose.length !== poseCount ||
+    hand.length !== model.handPoints ||
+    pose.length !== model.posePoints ||
     !hand.every(finite) ||
-    !anchors.every((index) => inFrame(points[handCount + index]))
+    !anchors.every((index) => inFrame(points[model.handPoints + index]))
   )
     return null;
 
@@ -55,8 +54,8 @@ export function toInput(
 }
 
 export function createHandSelector(): ActiveHandSelector {
-  let active: HandSide | null = null;
-  let locked = false;
+  // The signing hand. Once it moves it is locked until it leaves the frame.
+  let held: { side: HandSide; locked: boolean } | null = null;
   let previous: Hands = {};
 
   function choose({ Right, Left }: Hands): HandSide | null {
@@ -66,29 +65,28 @@ export function createHandSelector(): ActiveHandSelector {
       Right: motion(previous.Right, Right),
       Left: motion(previous.Left, Left),
     };
-    if (!active) {
+    if (!held) {
       if (Math.abs(moved.Left - moved.Right) > switchMargin)
         return moved.Left > moved.Right ? "Left" : "Right";
       return span(Left) > span(Right) ? "Left" : "Right";
     }
 
-    const other = active === "Right" ? "Left" : "Right";
+    const other = held.side === "Right" ? "Left" : "Right";
     const switches =
-      !locked &&
+      !held.locked &&
       moved[other] > minSwitchMotion &&
-      moved[other] > moved[active] + switchMargin;
-    return switches ? other : active;
+      moved[other] > moved[held.side] + switchMargin;
+    return switches ? other : held.side;
   }
 
   return {
     select(frame) {
       const hands = handsOf(frame);
       const side = choose(hands);
-      // Once the chosen hand moves it keeps the phrase until it leaves.
-      if (side && motion(previous[side], hands[side]) > minSwitchMotion)
-        locked = true;
-      if (!side || (active && !hands[active])) locked = false;
-      active = side;
+      const left = held && !hands[held.side];
+      const moving =
+        side && motion(previous[side], hands[side]) > minSwitchMotion;
+      held = side && { side, locked: !left && (moving || !!held?.locked) };
       previous = hands;
       return side;
     },
@@ -105,7 +103,7 @@ function handsOf(frame: HandFrame): Hands {
 function motion(from?: NormalizedLandmark[], to?: NormalizedLandmark[]) {
   if (!from || !to || from.length !== to.length) return 0;
   const total = to.reduce((sum, b, index) => {
-    const a = from[index];
+    const a = from[index] ?? b;
     return sum + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
   }, 0);
   return total / to.length;
@@ -128,8 +126,9 @@ function finite({ x, y, z }: NormalizedLandmark) {
   return [x, y, z].every(Number.isFinite);
 }
 
-function inFrame(point: NormalizedLandmark) {
+function inFrame(point?: NormalizedLandmark) {
   return (
+    point !== undefined &&
     finite(point) &&
     point.x >= min &&
     point.x <= max &&
