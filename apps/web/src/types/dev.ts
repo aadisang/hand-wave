@@ -30,21 +30,24 @@ export type DevStats = {
 
 export type DevState = {
   enabled: boolean;
-  boundary: number;
   frame: HandFrame | null;
   hand: DevStats;
   pose: DevStats;
   presentedFps: number;
-  traces: DevTrace[];
-  recording: DevRecording | null;
-  recordings: DevRecording[];
   toggle: () => void;
+  resetRates: () => void;
   push: (frame: HandFrame | null, metrics: FrameMetrics) => void;
   pushPose: (at: number, metrics: FrameMetrics) => void;
   pushPresentedFrames: (frames: number, at: number) => void;
-  resetRates: () => void;
+};
+
+export type RecorderState = {
+  boundary: number;
+  traces: DevTrace[];
+  recording: DevRecording | null;
+  recordings: DevRecording[];
   pushTrace: (trace: Trace) => void;
-  pushFrameTrace: (trace: Omit<DevFrameTrace, "atMs" | "index">) => void;
+  pushFrame: (frame: Omit<DevFrameTrace, "atMs" | "index">) => void;
   record: (label: string) => void;
   stop: () => void;
 };

@@ -1,10 +1,10 @@
 import { DownloadIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { downloadTraces } from "@/lib/trace";
-import { useDev } from "@/stores/dev";
+import { useRecorder } from "@/stores/recorder";
 
 export function Export() {
-  const ready = useDev(
+  const ready = useRecorder(
     (s) => !s.recording && s.traces.length + s.recordings.length > 0,
   );
 
@@ -12,7 +12,7 @@ export function Export() {
     <Button
       disabled={!ready}
       onClick={() => {
-        const { traces, recordings } = useDev.getState();
+        const { traces, recordings } = useRecorder.getState();
         downloadTraces(traces, recordings);
       }}
       size="xs"

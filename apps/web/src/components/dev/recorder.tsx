@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { batchStatus, parseLabels } from "@/lib/batch";
-import { useDev } from "@/stores/dev";
+import { useRecorder } from "@/stores/recorder";
 
 type Props = {
   live: boolean;
@@ -10,10 +10,10 @@ type Props = {
 export function Recorder({ live }: Props) {
   const [text, setText] = useState("");
   const [index, setIndex] = useState(0);
-  const label = useDev((s) => s.recording?.label);
-  const saved = useDev((s) => s.recordings.length);
-  const record = useDev((s) => s.record);
-  const stop = useDev((s) => s.stop);
+  const label = useRecorder((s) => s.recording?.label);
+  const saved = useRecorder((s) => s.recordings.length);
+  const record = useRecorder((s) => s.record);
+  const stop = useRecorder((s) => s.stop);
   const labels = parseLabels(text);
   const recording = label !== undefined;
   const next = index < labels.length - 1 ? "Save & next" : "Finish recording";

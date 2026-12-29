@@ -4,6 +4,7 @@ import { createHandSelector, toInput } from "@/lib/mediapipe/landmarks";
 import { paint } from "@/lib/paint";
 import { cn } from "@/lib/utils";
 import { useDev } from "@/stores/dev";
+import { useRecorder } from "@/stores/recorder";
 import { useDraw } from "@/stores/draw";
 import type { Source } from "@/types/capture";
 import type { Frame } from "@/types/inference";
@@ -31,9 +32,8 @@ export function Landmarks({ detectors, video, source, onFrame }: Props) {
     painted.current = shown !== null;
     onFrame(input?.features ?? null);
 
-    const dev = useDev.getState();
-    dev.push(input?.frame ?? null, metrics);
-    dev.pushFrameTrace({
+    useDev.getState().push(input?.frame ?? null, metrics);
+    useRecorder.getState().pushFrame({
       inferenceMs: metrics.inferenceMs,
       captureKind: source,
       selectedHand,
