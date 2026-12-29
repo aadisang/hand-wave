@@ -7,7 +7,7 @@ import { Recorder } from "./recorder";
 type Props = { stream: MediaStream | null };
 
 export function DevPanel({ stream }: Props) {
-  const trackFps = stream?.getVideoTracks()[0].getSettings().frameRate;
+  const trackFps = stream?.getVideoTracks()[0]?.getSettings().frameRate;
 
   return (
     <Surface

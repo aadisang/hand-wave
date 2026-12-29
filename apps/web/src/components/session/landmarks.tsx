@@ -32,7 +32,6 @@ export function Landmarks({ detectors, video, source, onFrame }: Props) {
     onFrame(input?.features ?? null);
 
     const dev = useDev.getState();
-    if (!dev.enabled) return;
     dev.push(input?.frame ?? null, metrics);
     dev.pushFrameTrace({
       inferenceMs: metrics.inferenceMs,

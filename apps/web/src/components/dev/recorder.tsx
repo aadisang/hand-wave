@@ -20,9 +20,10 @@ export function Recorder({ live }: Props) {
 
   const advance = () => {
     const at = recording ? index + 1 : 0;
-    if (at >= labels.length) return stop();
+    const upcoming = labels[at];
+    if (upcoming === undefined) return stop();
     setIndex(at);
-    record(labels[at]);
+    record(upcoming);
   };
 
   return (
