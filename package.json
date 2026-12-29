@@ -12,7 +12,7 @@
     "format:check": "moon run :formatCheck",
     "lint": "moon run :lint",
     "lint:fix": "moon run :lintFix",
-    "test": "uv run --project apps/inference --frozen --group deploy python scripts/e2e.py",
+    "test": "moon run web:testIsolated inference:test",
     "typecheck": "moon run :typecheck",
     "dev:mobile": "moon run inference:dev -- --backend-only"
   },

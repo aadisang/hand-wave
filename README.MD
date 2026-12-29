@@ -36,9 +36,7 @@ For the iOS app, run `pnpm dev:mobile`. This command starts only the service.
 
 ## Tests and releases
 
-1. Install Chromium with `pnpm --filter @hand-wave/web exec playwright install chromium`.
-2. Run `pnpm test` to test both apps and the service.
-3. Read the results in `artifacts/e2e`.
+Run `pnpm test` to test the web app and the service. For iOS, run `WebSocketDeadlineTests` in Xcode.
 
 Each merge into `main` starts the **Release** workflow. If the checks pass, the workflow publishes the website and sends the iOS app to TestFlight.
 

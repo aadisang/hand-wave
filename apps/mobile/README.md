@@ -17,4 +17,4 @@ cp apps/mobile/Configurations/HandWave.xcconfig.example apps/mobile/Configuratio
 4. Run `pnpm dev:mobile` to start the service.
 5. In a second terminal, run `moon run mobile:open` from the root directory.
 
-Run `pnpm test --native-only` to test the app and the service. Use an iPhone to check the camera and speech output.
+Run `WebSocketDeadlineTests` in Xcode to check the send timeout. Use an iPhone to check the camera and speech output.

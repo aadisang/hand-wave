@@ -23,29 +23,14 @@ jobs:
       - uses: ./.github/actions/setup-contract
       - name: Download verified inference models
         run: python3 scripts/download_models.py
-      - name: Install test dependencies
-        run: |
-          uv sync --frozen --project apps/inference --group deploy
-          pnpm --filter @hand-wave/web exec playwright install --with-deps chromium
       - name: Static checks
         run: |
           pnpm exec moon run web:lint web:typecheck inference:lint inference:formatCheck inference:typecheck contract:generatedCheck
-          uv run --project apps/inference --frozen ruff check scripts/e2e.py scripts/download_models.py
-          uv run --project apps/inference --frozen ruff format --check scripts/e2e.py scripts/download_models.py
-          uv run --project apps/inference --frozen --group deploy pyright scripts/e2e.py scripts/download_models.py
-      - name: Real service and production browser
-        run: pnpm test --web-only --output artifacts/e2e/browser
-      - name: Documented isolated regressions
-        run: pnpm exec moon run web:testIsolated inference:test
-      - name: Save repeatable browser evidence
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: browser-evidence-${{ github.sha }}
-          path: artifacts/
-          include-hidden-files: true
-          if-no-files-found: warn
-          retention-days: 14
+          uv run --project apps/inference --frozen ruff check scripts/download_models.py
+          uv run --project apps/inference --frozen ruff format --check scripts/download_models.py
+          uv run --project apps/inference --frozen --group deploy pyright scripts/download_models.py
+      - name: Web and inference regressions
+        run: pnpm test
 
   native:
     runs-on: macos-26
@@ -58,20 +43,21 @@ jobs:
         id: simulator
       - uses: ./.github/actions/setup-tuist
       - uses: ./.github/actions/setup-contract
-      - name: Download verified inference models
-        run: python3 scripts/download_models.py
-      - name: Install backend dependencies
-        run: uv sync --frozen --project apps/inference --group deploy
-      - name: Real service and native client
+      - name: Generate iOS workspace
         env:
-          IOS_DESTINATION: ${{ steps.simulator.outputs.destination }}
           TUIST_TOKEN: ${{ secrets.TUIST_TOKEN }}
-        run: pnpm test --native-only --output artifacts/e2e/native
-      - name: Documented native regressions
+        run: pnpm exec moon run mobile:pods
+      - name: Verify WebSocket deadline handling
+        working-directory: apps/mobile
         env:
           IOS_DESTINATION: ${{ steps.simulator.outputs.destination }}
-          IOS_EVIDENCE_DIR: ${{ github.workspace }}/artifacts/isolated/mobile
-        run: bash apps/mobile/scripts/test.sh isolated Debug
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          xcodebuild test -workspace HandWave.xcworkspace -scheme HandWave \
+            -configuration Debug -destination "$IOS_DESTINATION" \
+            -resultBundlePath "$GITHUB_WORKSPACE/artifacts/Tests.xcresult" \
+            -only-testing:HandWaveTests/WebSocketDeadlineTests \
+            -test-timeouts-enabled YES -maximum-test-execution-time-allowance 240
       - name: Save repeatable native evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

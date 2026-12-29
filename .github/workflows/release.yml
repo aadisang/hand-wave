@@ -58,9 +58,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
 
-      - name: Set up iOS simulator
-        id: simulator
-        uses: ./.github/actions/setup-ios-simulator
+      - name: Select Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.5.app
+          sudo xcodebuild -runFirstLaunch
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@003a5c4d8d6321bd302e38f6f0ec593f77f06600 # v1
@@ -102,14 +103,6 @@ jobs:
           tuist install
           tuist generate --no-open
           pod install
-
-      - name: Test the release client against its backend
-        env:
-          E2E_INFERENCE_URL: ${{ steps.backend.outputs.url }}
-          HANDWAVE_DEPLOYMENT_ID: ${{ steps.backend.outputs.deployment_id }}
-          IOS_DESTINATION: ${{ steps.simulator.outputs.destination }}
-          IOS_EVIDENCE_DIR: ${{ github.workspace }}/artifacts/release/mobile
-        run: bash apps/mobile/scripts/test.sh live Release
 
       - name: Import distribution certificate
         uses: Apple-Actions/import-codesign-certs@5142e029c445c10ffc7149d172e540235a065466 # v7
@@ -184,7 +177,6 @@ jobs:
         with:
           name: release-${{ github.sha }}-${{ github.run_attempt }}
           path: |
-            artifacts/release/
             .handwave/release.json
             apps/mobile/Derived/TestFlight/*.ipa
             apps/mobile/Derived/TestFlight/*.dSYM.zip

@@ -12,9 +12,8 @@
 ## Commands
 
 - **Develop:** `pnpm dev`
-- **Check (format, lint, types, E2E):** `pnpm check`
+- **Check (format, lint, types, tests):** `pnpm check`
 - **Fix format and lint:** `pnpm fix`
 - **Types:** `pnpm typecheck`
-- **E2E, web only:** `pnpm test --web-only`
-- **E2E, iOS only:** `pnpm test --native-only`
-- **Web unit tests:** `moon run web:testIsolated`
+- **Tests, web and service:** `pnpm test`
+- **Tests, iOS:** run `WebSocketDeadlineTests` in Xcode
