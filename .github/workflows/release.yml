@@ -48,7 +48,7 @@ jobs:
     name: Publish verified release
     needs: verify
     environment: testflight
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 90
     env:
       VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
@@ -57,11 +57,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-
-      - name: Select Xcode
-        run: |
-          sudo xcode-select -s /Applications/Xcode_26.5.app
-          sudo xcodebuild -runFirstLaunch
 
       - name: Set up Ruby
         uses: ruby/setup-ruby@003a5c4d8d6321bd302e38f6f0ec593f77f06600 # v1
