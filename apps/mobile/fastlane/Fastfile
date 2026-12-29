@@ -37,9 +37,15 @@ platform :ios do
     end
     app_identifier = "sh.handwave.HandWave"
     developer_team_id = "4PUCF2DKX4"
-    profile_name = ENV.fetch("APPSTORE_PROFILE_NAME")
 
     api_key = release_api_key
+
+    get_provisioning_profile(
+      api_key: api_key,
+      app_identifier: app_identifier,
+      output_path: ENV.fetch("RUNNER_TEMP")
+    )
+    profile_name = lane_context[SharedValues::SIGH_NAME]
 
     version = get_version_number(
       xcodeproj: "HandWave.xcodeproj",
@@ -73,6 +79,7 @@ platform :ios do
       export_method: "app-store",
       export_team_id: developer_team_id,
       export_options: {
+        manageAppVersionAndBuildNumber: false,
         signingStyle: "manual",
         signingCertificate: "Apple Distribution",
         provisioningProfiles: {
@@ -84,17 +91,55 @@ platform :ios do
 
   desc "Publish the already-built iOS artifact after paired verification"
   lane :publish_release do
-    upload_options = {
-      api_key: release_api_key,
-      app_identifier: "sh.handwave.HandWave",
-      ipa: "Derived/TestFlight/HandWave.ipa",
-      distribute_external: false,
-      notify_external_testers: false,
-      skip_waiting_for_build_processing: false
-    }
-    changelog = ENV.fetch("TESTFLIGHT_CHANGELOG", "").strip
-    upload_options[:changelog] = changelog unless changelog.empty?
+    api_key = release_api_key
+    app = Spaceship::ConnectAPI::App.find("sh.handwave.HandWave")
+    groups = app.get_beta_groups
+    internal = groups.find { |group| group.is_internal_group && group.name == "Internal Testers" }
+    external = groups.find { |group| !group.is_internal_group && group.name == "Beta Group" }
+    UI.user_error!("Enable automatic distribution for Internal Testers") unless internal&.has_access_to_all_builds
+    UI.user_error!("Missing external TestFlight group Beta Group") unless external
 
-    upload_to_testflight(**upload_options)
+    ipa = "Derived/TestFlight/HandWave.ipa"
+    version = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleShortVersionString")
+    number = get_ipa_info_plist_value(ipa: ipa, key: "CFBundleVersion")
+    UI.user_error!("Missing IPA version or build number") unless version && number
+    changelog = ENV.fetch("TESTFLIGHT_CHANGELOG", "").strip
+    changelog = "Test sign recognition with the iPhone camera and check the spoken output." if changelog.empty?
+
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: app.bundle_id,
+      ipa: ipa,
+      changelog: changelog,
+      distribute_external: true,
+      groups: [external.id],
+      submit_beta_review: true,
+      notify_external_testers: true,
+      skip_waiting_for_build_processing: false,
+      wait_processing_timeout_duration: 1800
+    )
+
+    build = Spaceship::ConnectAPI::Build.all(
+      app_id: app.id, version: version, build_number: number,
+      platform: "IOS", processing_states: "VALID"
+    ).first
+    UI.user_error!("No valid iOS build for #{version} (#{number})") unless build
+
+    # Apple can take time to show the assignment after processing.
+    [internal, external].each do |group|
+      assigned = 6.times.any? do |attempt|
+        sleep 10 if attempt.positive?
+        group.fetch_builds.any? { |item| item.id == build.id }
+      end
+      UI.user_error!("Build #{number} missing from #{group.name}") unless assigned
+      UI.success("Verified #{version} (#{number}) in #{group.name}")
+    end
+    state = Spaceship::ConnectAPI::Build.get(build_id: build.id).build_beta_detail.external_build_state
+    result = "TestFlight #{version} (#{number}) assigned to #{internal.name} and #{external.name}. External status: #{state}"
+    UI.message(result)
+    File.open(ENV.fetch("GITHUB_STEP_SUMMARY"), "a") { |file| file.puts(result) }
+    unless %w[WAITING_FOR_BETA_REVIEW IN_BETA_REVIEW BETA_APPROVED READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(state)
+      UI.user_error!("Unexpected external TestFlight status: #{state}")
+    end
   end
 end

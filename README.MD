@@ -38,7 +38,7 @@ For the iOS app, run `pnpm dev:mobile`. This command starts only the service.
 
 Run `pnpm test` to test the web app and the service. For iOS, run `WebSocketDeadlineTests` in Xcode.
 
-Each merge into `main` starts the **Release** workflow. If the checks pass, the workflow publishes the website and sends the iOS app to TestFlight.
+Each merge into `main` starts the **Release** workflow. After the checks pass, Fastlane gets the signing profile from Apple and uploads the iOS app. It submits the build for beta review when required and verifies the build in both **Internal Testers** and **Beta Group** before the website goes live. The release summary shows the review status. External testers can use the existing TestFlight invite after Apple approves the build.
 
 ## Research credits
 
