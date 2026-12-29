@@ -27,8 +27,9 @@ STATE = ROOT / ".handwave"
 def endpoint_from_output(line: str, suffix: str) -> str | None:
     # Modal serve has no machine-readable output option. Accept only this
     # session's native dev suffix; readiness also checks its deployment ID.
-    match = re.search(r"https://[a-z0-9-]+\.modal\.run", line)
-    if match and match[0].endswith(f"-{suffix}.modal.run"):
+    # The host may carry a region label: `<app>-<suffix>.us-east.modal.run`.
+    match = re.search(r"https://([a-z0-9-]+)(?:\.[a-z0-9-]+)?\.modal\.run", line)
+    if match and match[1].endswith(f"-{suffix}"):
         return match[0]
     return None
 
