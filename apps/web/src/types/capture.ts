@@ -1,27 +1,4 @@
-export type CameraState = {
-  cameraId: string | null;
-  setCameraId: (cameraId: string | null) => void;
-};
+import type { useCapture } from "@/hooks/use-capture";
 
-export type CaptureKind = "camera" | "screen";
-
-export type CaptureRequest =
-  | { kind: "camera"; cameraId: string | null }
-  | { kind: "screen" };
-
-export type CaptureState =
-  | { intent: null; status: "idle" }
-  | { intent: null; status: "error"; message: string }
-  | { intent: CaptureRequest; status: "starting" }
-  | {
-      intent: CaptureRequest;
-      status: "live";
-      stream: MediaStream;
-      frameRate: number | null;
-    };
-
-export type CaptureSession = CameraState & {
-  state: CaptureState;
-  start: (kind: CaptureKind) => void;
-  stop: () => void;
-};
+export type Source = "camera" | "screen";
+export type Capture = ReturnType<typeof useCapture>;

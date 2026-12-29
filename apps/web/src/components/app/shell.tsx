@@ -2,7 +2,7 @@ import { HeadContent, Scripts } from "@tanstack/react-router";
 import { Analytics } from "@vercel/analytics/react";
 import type { ReactNode } from "react";
 
-export function RootDocument({ children }: Readonly<{ children: ReactNode }>) {
+export function Shell({ children }: Readonly<{ children: ReactNode }>) {
   return (
     <html className="dark" lang="en">
       <head>

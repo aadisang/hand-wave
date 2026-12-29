@@ -1,21 +1,23 @@
 import type { components } from "@/lib/inference/generated/openapi";
+
+type Schemas = components["schemas"];
+type Sans<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
 export type Connection = "idle" | "connecting" | "ready" | "error";
 
-export type Frame = components["schemas"]["LandmarkFrameItem"];
-export type InferOut = components["schemas"]["PredictOut"];
-export type RecognizeIn = components["schemas"]["RecognizeIn"];
-export type RecognizeOut = components["schemas"]["RecognizeOut"];
-export type RecognitionState = components["schemas"]["RecognitionState"];
-export type RecognitionContext = components["schemas"]["RecognitionContext"];
-export type WirePrediction = components["schemas"]["Prediction"];
-export type WireDecodeTrace = components["schemas"]["DecodeTrace"];
-export type WireFinalizeTrace = components["schemas"]["FinalizeTrace"];
+export type Frame = Schemas["LandmarkFrameItem"];
+export type RecognizeIn = Schemas["RecognizeIn"];
+export type RecognizeOut = Schemas["RecognizeOut"];
+export type EndpointReason = Schemas["EndpointReason"];
 
-export type StreamCtrl = {
-  start: () => void;
+export type Reply = Schemas["StreamResponse"];
+/** A stream request before the socket stamps its envelope. */
+export type Request = Sans<Schemas["StreamRequest"], "protocol" | "sequence">;
+
+export type Stream = {
+  accept: (frame: Frame | null) => void;
   reset: () => void;
   dispose: () => void;
-  accept: (frame: Frame | null) => void;
 };
 
 export type DecodeTrace = {
@@ -36,7 +38,7 @@ export type PredictTrace = {
   idleFrames: number;
   motion: number;
   latencyMs: number;
-  prediction: InferOut;
+  prediction: Schemas["PredictOut"];
 };
 
 export type FinalizeTrace = {
@@ -49,14 +51,5 @@ export type FinalizeTrace = {
   segmentFrames: number;
 };
 
-export type EndpointReason = "idle" | "landmark-lost";
-
-export type RequestPhase =
-  | { kind: "idle" }
-  | { kind: "decode"; id: number; epoch: number }
-  | { kind: "finalize"; id: number; epoch: number };
-export type PendingFinalize = {
-  context: RecognitionContext;
-  frames: Frame[];
-  epoch: number;
-};
+/** A trace before the stream stamps its time. */
+export type Trace = Sans<DecodeTrace | PredictTrace | FinalizeTrace, "at">;

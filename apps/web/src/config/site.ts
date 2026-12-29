@@ -5,6 +5,7 @@ export const site = {
     "Real-time sign language recognition for camera and screen share.",
   origin: "https://handwave.sh",
   image: "https://handwave.sh/og.png",
+  repo: "https://github.com/aadisang/hand-wave",
 } as const;
 
 export const homeUrl = `${site.origin}/`;

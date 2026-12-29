@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
-    "target": "ES2022",
-    "lib": ["dom", "dom.iterable", "es2022"],
+    "target": "ES2024",
+    "lib": ["dom", "dom.iterable", "es2024"],
     "allowJs": false,
     "allowImportingTsExtensions": true,
     "skipLibCheck": true,

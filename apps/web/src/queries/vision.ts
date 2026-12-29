@@ -1,16 +1,10 @@
-import { createQueryKeys } from "@lukemorales/query-key-factory";
 import { queryOptions } from "@tanstack/react-query";
 import { hand, pose } from "@/lib/mediapipe/assets";
 import { loadHand, loadPose } from "@/lib/mediapipe/load";
 import type { Tracking, VisionResults } from "@/types/vision";
 
-const keys = createQueryKeys("vision", {
-  hand: { queryKey: [hand.sha256], queryFn: loadHand },
-  pose: { queryKey: [pose.sha256], queryFn: loadPose },
-});
-
 // Keep warm workers across camera sessions. Only an explicit retry restarts a failed worker.
-const options = {
+const warm = {
   enabled: !import.meta.env.SSR,
   staleTime: Infinity,
   gcTime: Infinity,
@@ -36,8 +30,16 @@ function combine([hands, poses]: VisionResults): Tracking {
 
 export const vision = {
   queries: [
-    queryOptions({ ...keys.hand, ...options }),
-    queryOptions({ ...keys.pose, ...options }),
+    queryOptions({
+      queryKey: ["vision", "hand", hand.sha256],
+      queryFn: loadHand,
+      ...warm,
+    }),
+    queryOptions({
+      queryKey: ["vision", "pose", pose.sha256],
+      queryFn: loadPose,
+      ...warm,
+    }),
   ] as const,
   combine,
 };

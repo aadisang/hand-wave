@@ -1,4 +1,4 @@
-import type { CaptureKind } from "@/types/capture";
+import type { Source } from "@/types/capture";
 import type {
   DecodeTrace,
   FinalizeTrace,
@@ -13,7 +13,7 @@ export type DevFrameTrace = {
   index: number;
   atMs: number;
   inferenceMs: number;
-  captureKind: CaptureKind;
+  captureKind: Source;
   selectedHand: HandSide | null;
   rawFrame: HandFrame;
   modelFrame: HandFrame | null;
@@ -27,17 +27,19 @@ export type DevRecording = {
   frames: DevFrameTrace[];
 };
 
+export type DevStats = {
+  fps: number;
+  tripMs: number;
+  inferMs: number;
+};
+
 export type DevState = {
   enabled: boolean;
   boundary: number;
   frame: HandFrame | null;
-  pipelineFps: number;
-  poseFps: number;
+  hand: DevStats;
+  pose: DevStats;
   presentedFps: number;
-  detectorRoundTripMs: number;
-  inferenceMs: number;
-  poseRoundTripMs: number;
-  poseInferenceMs: number;
   traces: DevTrace[];
   recording: DevRecording | null;
   recordings: DevRecording[];
@@ -47,8 +49,7 @@ export type DevState = {
   pushPresentedFrames: (frames: number, at: number) => void;
   resetRates: () => void;
   pushTrace: (trace: DevTrace) => void;
-  startRecording: (label: string) => void;
-  stopRecording: () => void;
-  markBoundary: () => void;
   pushFrameTrace: (trace: Omit<DevFrameTrace, "atMs" | "index">) => void;
+  record: (label: string) => void;
+  stop: () => void;
 };

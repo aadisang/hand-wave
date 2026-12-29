@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { InferenceSocket } from "@/lib/inference/socket";
+import { connect } from "@/lib/inference/socket";
 import type { Frame, RecognizeIn } from "@/types/inference";
 
 describe("inference WebSocket client", () => {
@@ -10,13 +10,14 @@ describe("inference WebSocket client", () => {
 
   test("an old connection failure cannot close its replacement", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = new InferenceSocket();
+    const client = connect();
 
-    const first = client.prepare().catch((error: unknown) => error);
+    const first = client.warm().catch((error: unknown) => error);
     const firstSocket = await fakeSocket(0);
     client.close();
 
-    const second = client.prepare();
+    const replacement = connect();
+    const second = replacement.warm();
     const secondSocket = await fakeSocket(1);
     expect(secondSocket).not.toBe(firstSocket);
     secondSocket.open();
@@ -33,14 +34,14 @@ describe("inference WebSocket client", () => {
     await expect(second).resolves.toBeUndefined();
     await expect(first).resolves.toBeInstanceOf(Error);
     expect(secondSocket.readyState).toBe(FakeWebSocket.OPEN);
-    client.close();
+    replacement.close();
   });
 
   test("reconnects the same PartySocket after a network close", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = new InferenceSocket();
+    const client = connect();
 
-    const firstConnection = client.prepare();
+    const firstConnection = client.warm();
     const firstSocket = await fakeSocket(0);
     firstSocket.open();
     await Promise.resolve();
@@ -51,7 +52,7 @@ describe("inference WebSocket client", () => {
     const secondSocket = await fakeSocket(1);
     secondSocket.open();
     await Promise.resolve();
-    const reconnected = client.prepare();
+    const reconnected = client.warm();
     await Promise.resolve();
     respondToPing(secondSocket);
 
@@ -62,10 +63,10 @@ describe("inference WebSocket client", () => {
 
   test("resets server state before a full-window cursor resync", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = new InferenceSocket();
+    const client = connect();
     const firstFrames = [frame(0), frame(1)];
 
-    const first = client.recognize(recognizePayload(firstFrames), 1_000);
+    const first = client.recognize(recognizePayload(firstFrames));
     const socket = await fakeSocket(0);
     socket.open();
     await Promise.resolve();
@@ -74,7 +75,7 @@ describe("inference WebSocket client", () => {
     await first;
 
     const secondFrames = [frame(2), frame(3)];
-    const second = client.recognize(recognizePayload(secondFrames), 1_000);
+    const second = client.recognize(recognizePayload(secondFrames));
     await vi.waitFor(() => {
       expect(lastRequest(socket).type).toBe("reset");
     });

@@ -1,37 +1,28 @@
-import { domAnimation, LazyMotion, m, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/lib/utils";
-import { useDetectionsStore } from "@/stores/detections-store";
+import { usePrediction } from "@/stores/prediction";
 
 const pulse = { opacity: [0.4, 0.85, 0.4] };
-const pulseTransition = {
-  duration: 1.6,
-  ease: "easeInOut" as const,
-  repeat: Number.POSITIVE_INFINITY,
-};
+const dim = { opacity: 0.6 };
+const solid = { opacity: 1 };
+const loop = { duration: 1.6, ease: "easeInOut", repeat: Infinity } as const;
+const settle = { duration: 0.2 };
 
 export function StatusDot() {
-  const prediction = useDetectionsStore((s) => s.currentPrediction);
-  const shouldReduceMotion = useReducedMotion();
-  const committed = prediction?.committed ?? false;
+  const committed = usePrediction((s) => s?.committed);
+  const steady = useReducedMotion() || committed;
 
   return (
-    <LazyMotion features={domAnimation}>
+    <div className="pointer-events-none absolute top-4 right-4 z-20 flex h-2 items-center">
       <m.span
-        animate={
-          committed || shouldReduceMotion
-            ? { opacity: committed ? 1 : 0.6 }
-            : pulse
-        }
+        animate={committed ? solid : steady ? dim : pulse}
         aria-hidden
         className={cn(
-          // Stage-scoped color: the stage is always dark regardless of theme.
           "block size-1.5 rounded-full",
           committed ? "bg-white/90" : "bg-white/60",
         )}
-        transition={
-          committed || shouldReduceMotion ? { duration: 0.2 } : pulseTransition
-        }
+        transition={steady ? settle : loop}
       />
-    </LazyMotion>
+    </div>
   );
 }

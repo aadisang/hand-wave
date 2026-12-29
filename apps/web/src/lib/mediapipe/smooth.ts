@@ -1,71 +1,36 @@
 import { OneEuroFilter } from "1eurofilter";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
 import { cfg } from "@hand-wave/contract";
-import type { SmoothKind, SmoothParams, Filters } from "@/types/landmarks";
 
-const smoothing = cfg.mp.smooth;
-
-export function createSmoother(kind: SmoothKind) {
-  const params = smoothing[kind];
-  let cache: Filters[][] = [];
+export function createSmoother(kind: keyof typeof cfg.mp.smooth) {
+  const { freq, cutoff, beta, dCutoff } = cfg.mp.smooth[kind];
+  const axis = () => new OneEuroFilter(freq, cutoff, beta, dCutoff);
+  const point = () => ({ x: axis(), y: axis(), z: axis() });
+  let filters: ReturnType<typeof point>[][] = [];
 
   return {
-    smooth(sets: NormalizedLandmark[][], timestampMs: number) {
-      const ts = timestampMs / 1_000;
-      const nextCache: Filters[][] = [];
-      const smoothed = sets.map((landmarks, index) => {
-        const filters = filtersFor(cache[index], landmarks.length, params);
-        nextCache.push(filters);
-        return smoothPoints(landmarks, ts, filters);
-      });
-      cache = nextCache;
-      return smoothed;
+    smooth(sets: NormalizedLandmark[][], timestamp: number) {
+      const seconds = timestamp / 1_000;
+      // A set whose size changed is a different detection; start it afresh.
+      filters = sets.map((points, set) =>
+        filters[set]?.length === points.length
+          ? filters[set]
+          : points.map(point),
+      );
+      return sets.map((points, set) =>
+        points.map((landmark, index) => {
+          const { x, y, z } = filters[set][index];
+          return {
+            ...landmark,
+            x: x.filter(landmark.x, seconds),
+            y: y.filter(landmark.y, seconds),
+            z: z.filter(landmark.z, seconds),
+          };
+        }),
+      );
     },
     reset() {
-      cache = [];
+      filters = [];
     },
   };
-}
-
-function smoothPoints(
-  landmarks: NormalizedLandmark[],
-  timestamp: number,
-  filters: Filters[],
-) {
-  return landmarks.map((landmark, index) => {
-    const filter = filters[index];
-    return {
-      ...landmark,
-      x: filter.x.filter(landmark.x, timestamp),
-      y: filter.y.filter(landmark.y, timestamp),
-      z: filter.z.filter(landmark.z ?? 0, timestamp),
-    };
-  });
-}
-
-function filtersFor(
-  existing: Filters[] | undefined,
-  count: number,
-  params: SmoothParams,
-) {
-  if (existing?.length === count) return existing;
-
-  return Array.from({ length: count }, () => newFilters(params));
-}
-
-function newFilters(params: SmoothParams): Filters {
-  return {
-    x: newFilter(params),
-    y: newFilter(params),
-    z: newFilter(params),
-  };
-}
-
-function newFilter(params: SmoothParams) {
-  return new OneEuroFilter(
-    params.freq,
-    params.cutoff,
-    params.beta,
-    params.dCutoff,
-  );
 }

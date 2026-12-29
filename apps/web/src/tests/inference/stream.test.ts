@@ -1,30 +1,27 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { cfg } from "@hand-wave/contract";
-import { createStreamCtrl } from "@/lib/inference/stream";
-import { streamTiming } from "@/lib/inference/stream-gate";
-import { useDetectionsStore } from "@/stores/detections-store";
+import { createStream, stallMs } from "@/lib/inference/stream";
+import { usePrediction } from "@/stores/prediction";
 import type { Frame, RecognizeIn, RecognizeOut } from "@/types/inference";
 
-const { lost, minFrames, stride } = streamTiming();
+const { lost, min: minFrames, stride } = cfg.stream;
 
 const inference = vi.hoisted(() => ({
   prepare: vi.fn<() => Promise<void>>(),
   recognize: vi.fn<(payload: RecognizeIn) => Promise<RecognizeOut>>(),
   resetSession: vi.fn<() => Promise<void>>(),
   reset: vi.fn(),
-  warm: vi.fn(),
 }));
 
 let clockStepMs = 40;
 
-vi.mock("@/lib/inference/client", () => ({
-  clearInferenceSession: inference.resetSession,
-  closeInferenceStream: inference.reset,
-  prepareInferenceStream: inference.prepare,
-  recognizeFrames: vi.fn((payload: RecognizeIn) =>
-    inference.recognize(payload),
-  ),
-  warmInference: inference.warm,
+vi.mock("@/lib/inference/socket", () => ({
+  connect: () => ({
+    warm: inference.prepare,
+    recognize: (payload: RecognizeIn) => inference.recognize(payload),
+    reset: inference.resetSession,
+    close: inference.reset,
+  }),
 }));
 
 describe("stream controller", () => {
@@ -32,14 +29,13 @@ describe("stream controller", () => {
     clockStepMs = 40;
     vi.restoreAllMocks();
     vi.stubGlobal("window", globalThis);
-    useDetectionsStore.setState({ currentPrediction: null });
+    usePrediction.setState(null);
     inference.recognize.mockReset();
     inference.prepare.mockReset();
     inference.prepare.mockResolvedValue();
     inference.resetSession.mockReset();
     inference.resetSession.mockResolvedValue();
     inference.reset.mockReset();
-    inference.warm.mockReset();
 
     let now = 0;
     vi.spyOn(performance, "now").mockImplementation(() => {
@@ -49,10 +45,10 @@ describe("stream controller", () => {
   });
 
   test("resets server state without closing the transport after a frame stall", () => {
-    const controller = createStreamCtrl();
+    const controller = createStream();
     clockStepMs = 100;
     controller.accept(frame(0));
-    clockStepMs = streamTiming().stallMs + 1;
+    clockStepMs = stallMs + 1;
     controller.accept(frame(0.1));
 
     expect(inference.resetSession).toHaveBeenCalledOnce();
@@ -67,8 +63,7 @@ describe("stream controller", () => {
       return response("cat", Boolean(payload.finalize));
     });
 
-    const controller = createStreamCtrl();
-    void controller.start();
+    const controller = createStream();
     for (let index = 0; index < minFrames + stride + 4; index += 1) {
       controller.accept(frame(index * 0.01));
     }
@@ -109,7 +104,7 @@ describe("stream controller", () => {
         : decode.promise,
     );
 
-    const controller = createStreamCtrl();
+    const controller = createStream();
     for (
       let index = 0;
       inference.recognize.mock.calls.length === 0;
@@ -124,12 +119,12 @@ describe("stream controller", () => {
     }
 
     expect(inference.recognize).toHaveBeenCalledTimes(1);
-    expect(useDetectionsStore.getState().currentPrediction).toBeNull();
+    expect(usePrediction.getState()).toBeNull();
 
     decode.resolve(response("cat", false));
     await flushPromises();
 
-    expect(useDetectionsStore.getState().currentPrediction?.text).toBe("cat");
+    expect(usePrediction.getState()?.text).toBe("cat");
 
     controller.accept(null);
     await flushPromises();
@@ -137,7 +132,7 @@ describe("stream controller", () => {
     expect(inference.recognize).toHaveBeenLastCalledWith(
       expect.objectContaining({ finalize: true }),
     );
-    expect(useDetectionsStore.getState().currentPrediction?.text).toBe("cat");
+    expect(usePrediction.getState()?.text).toBe("cat");
   });
 
   test("does not finalize during a normal short hold", async () => {
@@ -145,7 +140,7 @@ describe("stream controller", () => {
       Promise.resolve(response("cat", Boolean(payload.finalize))),
     );
 
-    const controller = createStreamCtrl();
+    const controller = createStream();
     for (
       let index = 0;
       inference.recognize.mock.calls.length === 0;
@@ -166,7 +161,7 @@ describe("stream controller", () => {
     expect(inference.recognize).not.toHaveBeenCalledWith(
       expect.objectContaining({ finalize: true }),
     );
-    expect(useDetectionsStore.getState().currentPrediction?.text).toBe("cat");
+    expect(usePrediction.getState()?.text).toBe("cat");
   });
 });
 
@@ -184,7 +179,7 @@ function firstDecodeAtRate(frameRate: number) {
     now += step;
     return now;
   });
-  const controller = createStreamCtrl();
+  const controller = createStream();
   for (let index = 0; inference.recognize.mock.calls.length === 0; index += 1) {
     controller.accept(frame(index / frameRate));
     expect(index).toBeLessThan(frameRate * 2);
