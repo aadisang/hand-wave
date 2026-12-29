@@ -18,6 +18,9 @@ export function serve<T, R>({ create, detect, reset }: Tracker<T, R>) {
     ),
   );
 
+  // MediaPipe requires increasing timestamps even after a camera restart.
+  let clock = 0;
+
   expose({
     async warm(data) {
       const writer = model.writable.getWriter();
@@ -27,7 +30,8 @@ export function serve<T, R>({ create, detect, reset }: Tracker<T, R>) {
       ready
         .then((tracker) => {
           const start = performance.now();
-          const result = detect(tracker, image, timestamp);
+          clock = Math.max(timestamp, clock + 1);
+          const result = detect(tracker, image, clock);
           return { ...result, inferenceMs: performance.now() - start };
         })
         .finally(() => image.close()),

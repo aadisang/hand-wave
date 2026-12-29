@@ -4,9 +4,6 @@ import { useDev } from "@/stores/dev";
 import type { FrameSink, PoseLandmarks } from "@/types/landmarks";
 import type { Detectors } from "@/types/vision";
 
-// MediaPipe requires increasing timestamps even after a camera restart.
-let clock = 0;
-
 export function useTracking(
   { hand, pose }: Detectors,
   video: HTMLVideoElement,
@@ -29,21 +26,20 @@ export function useTracking(
       pose.detect,
       ({ poseLandmarks }, metrics) => {
         body = poseLandmarks;
-        if (dev().enabled) dev().pushPose(performance.now(), metrics);
+        dev().pushPose(performance.now(), metrics);
       },
     );
 
     const tick: VideoFrameRequestCallback = (now, { presentedFrames }) => {
       request = video.requestVideoFrameCallback(tick);
       if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) return;
-      if (dev().enabled) {
-        const frames = presented ? Math.max(1, presentedFrames - presented) : 1;
-        dev().pushPresentedFrames(frames, now);
-        presented = presentedFrames;
-      }
-      clock = Math.max(now, clock + 1);
-      void hands(video, clock);
-      void poses(video, clock);
+      dev().pushPresentedFrames(
+        presented ? Math.max(1, presentedFrames - presented) : 1,
+        now,
+      );
+      presented = presentedFrames;
+      void hands(video, now);
+      void poses(video, now);
     };
     const start = () => {
       request = video.requestVideoFrameCallback(tick);
