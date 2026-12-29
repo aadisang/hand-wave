@@ -24,9 +24,10 @@ from inference.streaming import SUBPROTOCOL
 TICK_MS = 1_000 / STREAM.fps
 # As in the clients, a gap between frames this long abandons the sign.
 STALL_MS = STREAM.hold_ms / 2
-# With no sign open, no caption for this long means the service has settled.
+# No caption for this long means the service has settled.
 QUIET_SECONDS = 3
-# A sign that is open must finalize within this time.
+# While a sign looks open, wait this long for its last caption. The stream has no
+# end marker: a still hand that leaves is dropped without a caption.
 FINAL_SECONDS = 60
 
 
@@ -61,7 +62,7 @@ async def replay(client: aiohttp.ClientSession, url: str, recording: dict[str, A
     committed: list[str] = []
     clock = asyncio.get_running_loop().time
     epoch = 0
-    # A sign is open from its first decode until it finalizes.
+    # A sign looks open from a decode until it finalizes or its caption clears.
     is_open = False
     heard = clock()
 
@@ -78,6 +79,8 @@ async def replay(client: aiohttp.ClientSession, url: str, recording: dict[str, A
                 heard = clock()
                 if trace := caption.get("trace"):
                     is_open = trace.get("finalize") is None
+                elif caption.get("prediction") is None:
+                    is_open = False
                 if caption["committed"]:
                     committed.append(caption["prediction"]["label"])
 
@@ -97,9 +100,9 @@ async def replay(client: aiohttp.ClientSession, url: str, recording: dict[str, A
         for _ in range(STREAM.lost + 1):
             await send({"type": "frame"})
 
-        async with asyncio.timeout(FINAL_SECONDS):
-            while is_open or clock() - heard < QUIET_SECONDS:
-                await asyncio.sleep(0.1)
+        deadline = clock() + FINAL_SECONDS
+        while clock() - heard < QUIET_SECONDS or (is_open and clock() < deadline):
+            await asyncio.sleep(0.1)
         reader.cancel()
     return committed
 
@@ -114,11 +117,7 @@ async def run(export: Path, origin: str) -> int:
             if not recording["frames"]:
                 print(f"FAIL  {label!r} has no frames")
                 continue
-            try:
-                committed = await replay(client, url, recording)
-            except TimeoutError:
-                print(f"TIMEOUT  {label!r}: the service did not finalize the sign")
-                continue
+            committed = await replay(client, url, recording)
             ok = clean(" ".join(committed)) == clean(label)
             passed += ok
             print(f"{'pass' if ok else 'FAIL'}  {label!r} -> {committed}")
