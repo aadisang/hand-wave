@@ -1,13 +1,13 @@
 import { transfer, wrap } from "comlink";
 import ky from "ky";
-import { setBytes } from "@/stores/progress";
 import type { HandDetectorApi, PoseDetectorApi } from "@/types/landmarks";
-import type { VisionModel } from "@/types/vision";
+import type { OnBytes, VisionModel } from "@/types/vision";
 import { hand, modelUrl, pose } from "./assets";
 
-export function loadHand() {
+export function loadHand(onBytes: OnBytes) {
   return load<HandDetectorApi>(
     hand,
+    onBytes,
     () =>
       new Worker(new URL("./hand-worker.ts", import.meta.url), {
         type: "module",
@@ -15,9 +15,10 @@ export function loadHand() {
   );
 }
 
-export function loadPose() {
+export function loadPose(onBytes: OnBytes) {
   return load<PoseDetectorApi>(
     pose,
+    onBytes,
     () =>
       new Worker(new URL("./pose-worker.ts", import.meta.url), {
         type: "module",
@@ -27,6 +28,7 @@ export function loadPose() {
 
 async function load<T extends HandDetectorApi | PoseDetectorApi>(
   model: VisionModel,
+  onBytes: OnBytes,
   spawn: () => Worker,
 ) {
   const download = new AbortController();
@@ -34,13 +36,12 @@ async function load<T extends HandDetectorApi | PoseDetectorApi>(
     download.signal,
     AbortSignal.timeout(90_000),
   ]);
-  setBytes({ [model.name]: 0 });
+  onBytes(0);
   const response = await ky(modelUrl(model), {
     signal,
     retry: 0,
     timeout: false,
-    onDownloadProgress: ({ transferredBytes }) =>
-      setBytes({ [model.name]: transferredBytes }),
+    onDownloadProgress: ({ transferredBytes }) => onBytes(transferredBytes),
   });
 
   // Start WASM on receipt of the headers.

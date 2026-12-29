@@ -1,6 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { hand, pose } from "@/lib/mediapipe/assets";
 import { loadHand, loadPose } from "@/lib/mediapipe/load";
+import { setBytes } from "@/stores/progress";
 import type { Tracking, VisionResults } from "@/types/vision";
 
 // Keep warm workers across camera sessions. Only an explicit retry restarts a failed worker.
@@ -32,12 +33,12 @@ export const vision = {
   queries: [
     queryOptions({
       queryKey: ["vision", "hand", hand.sha256],
-      queryFn: loadHand,
+      queryFn: () => loadHand((hand) => setBytes({ hand })),
       ...warm,
     }),
     queryOptions({
       queryKey: ["vision", "pose", pose.sha256],
-      queryFn: loadPose,
+      queryFn: () => loadPose((pose) => setBytes({ pose })),
       ...warm,
     }),
   ] as const,

@@ -1,9 +1,14 @@
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { Remote } from "comlink";
-import type { hand, pose } from "@/lib/mediapipe/assets";
 import type { HandDetectorApi, PoseDetectorApi } from "./landmarks";
 
-export type VisionModel = typeof hand | typeof pose;
+export type VisionModel = {
+  name: "hand" | "pose";
+  bytes: number;
+  sha256: string;
+  source: string;
+};
+export type OnBytes = (bytes: number) => void;
 export type Detectors = {
   hand: Remote<HandDetectorApi>;
   pose: Remote<PoseDetectorApi>;
