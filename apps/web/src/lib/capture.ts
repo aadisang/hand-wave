@@ -5,15 +5,17 @@ const cameraRate = { ideal: 60, max: 60 };
 const screenRate = { ideal: cfg.stream.fps, max: cfg.stream.fps };
 const gone = ["NotFoundError", "OverconstrainedError"];
 
-let live: MediaStream | null = null;
-
 // One stream at a time: the last source replaces the one before it.
-export async function capture(source: Source | null, cameraId: string | null) {
-  live?.getTracks().forEach((track) => track.stop());
-  live = null;
-  if (source === "screen") live = await screen();
-  if (source === "camera") live = await camera(cameraId);
-  return live;
+export function createCapture() {
+  let live: MediaStream | null = null;
+
+  return async (source: Source | null, cameraId: string | null) => {
+    live?.getTracks().forEach((track) => track.stop());
+    live = null;
+    if (source === "screen") live = await screen();
+    if (source === "camera") live = await camera(cameraId);
+    return live;
+  };
 }
 
 export function explain(source: Source, error: Error) {
@@ -42,7 +44,7 @@ async function camera(id: string | null) {
   // Some cameras start in a slow format. Keep the stream if 60 FPS is not available.
   await stream
     .getVideoTracks()[0]
-    .applyConstraints({ frameRate: cameraRate })
+    ?.applyConstraints({ frameRate: cameraRate })
     .catch(() => {});
   return stream;
 }

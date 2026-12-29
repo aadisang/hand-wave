@@ -3,8 +3,9 @@ import { useMutation } from "@tanstack/react-query";
 import { explain } from "@/lib/capture";
 import { source as options } from "@/queries/capture";
 import { useCamera } from "@/stores/camera";
+import type { Capture } from "@/types/capture";
 
-export function useCapture() {
+export function useCapture(): Capture {
   const cameraId = useCamera((camera) => camera.cameraId);
   const {
     mutate: start,
