@@ -1,63 +1,60 @@
-import { afterEach, expect, test, vi } from "vitest";
-import { createStreamCtrl } from "@/lib/inference/stream";
-import { streamTiming } from "@/lib/inference/stream-gate";
-import type { Frame, RecognizeIn, RecognizeOut } from "@/types/inference";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { cfg } from "@hand-wave/contract";
+import { createStream, stallMs } from "@/lib/inference/stream";
+import type { Frame, Tick } from "@/types/inference";
 
-const inference = vi.hoisted(() => ({
-  clearInferenceSession: vi.fn(async () => {}),
-  closeInferenceStream: vi.fn(),
-  recognizeFrames: vi.fn<(payload: RecognizeIn) => Promise<RecognizeOut>>(),
+const socket = vi.hoisted(() => ({
+  send: vi.fn<(tick: Tick) => void>(),
+  reset: vi.fn(),
+  close: vi.fn(),
 }));
+const sink = { status: vi.fn(), show: vi.fn(), record: vi.fn() };
 
-vi.mock("@/lib/inference/client", () => inference);
+vi.mock("@/lib/inference/socket", () => ({ connect: () => socket }));
 
-afterEach(() => {
-  vi.restoreAllMocks();
-  vi.clearAllMocks();
+describe("stream", () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  test("resets server state without closing the transport after a frame stall", () => {
+    const clock = vi.spyOn(performance, "now");
+    const stream = createStream(sink);
+    clock.mockReturnValue(100);
+    stream.accept(frame(0));
+    clock.mockReturnValue(100 + stallMs + 1);
+    stream.accept(frame(0.1));
+
+    expect(socket.reset).toHaveBeenCalledOnce();
+    expect(socket.close).not.toHaveBeenCalled();
+  });
+
+  test("builds the same model window from 24 and 60 FPS input", () => {
+    const at24 = ticksAtRate(24);
+    const at60 = ticksAtRate(60);
+
+    expect(at24.length).toBeGreaterThan(cfg.stream.min);
+    expect(at60).toHaveLength(at24.length);
+    for (const [index, tick] of at24.entries()) {
+      expect(at60[index]?.[0]).toBeCloseTo(tick?.[0] ?? 0, 3);
+    }
+  });
 });
 
-test("resets server state without closing the transport after a frame stall", () => {
-  const clock = vi.spyOn(performance, "now").mockReturnValue(100);
-  const controller = createStreamCtrl();
-  controller.accept(frame(0));
-  clock.mockReturnValue(101 + streamTiming().stallMs);
-  controller.accept(frame(0.1));
-
-  expect(inference.clearInferenceSession).toHaveBeenCalledOnce();
-  expect(inference.closeInferenceStream).not.toHaveBeenCalled();
-});
-
-test("builds the same model window from 24 and 60 FPS input", () => {
-  const at24 = firstDecodeAtRate(24);
-  const at60 = firstDecodeAtRate(60);
-  expect(at60).toHaveLength(at24.length);
-  for (let index = 0; index < at24.length; index += 1) {
-    expect(at60[index]?.[0]).toBeCloseTo(at24[index]?.[0] ?? 0, 3);
+/** One second of a hand that moves at a constant speed. */
+function ticksAtRate(frameRate: number) {
+  const clock = vi.spyOn(performance, "now");
+  const stream = createStream(sink);
+  socket.send.mockClear();
+  for (let index = 0; index <= frameRate; index += 1) {
+    const seconds = index / frameRate;
+    clock.mockReturnValue(1_000 * seconds);
+    stream.accept(frame(seconds));
   }
-});
-
-function frame(offset: number): Frame {
-  return Array.from(
-    { length: 162 },
-    (_, index) => Math.round((offset + index * 0.001) * 10_000) / 10_000,
-  );
+  return socket.send.mock.calls.map(([tick]) => tick);
 }
 
-function firstDecodeAtRate(frameRate: number) {
-  const clock = vi.spyOn(performance, "now");
-  inference.recognizeFrames.mockClear();
-  // Inspect the outgoing window before the first response arrives.
-  inference.recognizeFrames.mockReturnValue(
-    new Promise<RecognizeOut>(() => {}),
-  );
-  const controller = createStreamCtrl();
-  for (let index = 0; index < frameRate * 2; index += 1) {
-    clock.mockReturnValue(((index + 1) * 1000) / frameRate);
-    controller.accept(frame(index / frameRate));
-    if (inference.recognizeFrames.mock.calls.length) break;
-  }
-  controller.dispose();
-  const frames = inference.recognizeFrames.mock.calls[0]?.[0].frames;
-  if (!frames?.length) throw new Error(`No decode at ${frameRate} FPS`);
-  return frames;
+function frame(offset: number): Frame {
+  return Array.from({ length: 162 }, () => offset);
 }

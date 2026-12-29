@@ -122,7 +122,7 @@ let project = Project(
             "$(PROJECT_DIR)/Pods/MediaPipeTasksVision/frameworks",
             "$(BUILT_PRODUCTS_DIR)/XCFrameworkIntermediates/MediaPipeTasksCommon",
             "$(BUILT_PRODUCTS_DIR)/XCFrameworkIntermediates/MediaPipeTasksVision",
-          ],
+          ]
         ]
       )
     ),

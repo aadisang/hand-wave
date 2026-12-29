@@ -24,25 +24,23 @@ uv run --project apps/inference --group deploy modal setup
 uv run --project apps/inference --group deploy modal environment create dev
 ```
 
-The script downloads the models from GitHub Releases. It checks each SHA-256 checksum. It skips files with the correct checksum.
-
 ## Development
 
 ```sh
 pnpm dev
 ```
 
-This command starts the Modal service and the web app. It sets the service address for both apps.
+This command starts the service and the web app.
 
-For iOS only, use `pnpm dev:mobile`. Keep the service active during the test.
+For the iOS app, run `pnpm dev:mobile`. This command starts only the service.
 
-## Testing and releases
+## Tests and releases
 
 Run `pnpm test` to test the web app and the service. For iOS, run `WebSocketDeadlineTests` in Xcode.
 
-Each merge into `main` starts the **Release** workflow. If the checks pass, the workflow publishes the website and sends the iOS app to TestFlight. Both apps use the service from the same commit.
+Each merge into `main` starts the **Release** workflow. If the checks pass, the workflow publishes the website and sends the iOS app to TestFlight.
 
-## Research Credits
+## Research credits
 
 - [Questure Tracker](https://github.com/tyleryzw/Questure_Tracker)
 - [MiCT-RANet for ASL Fingerspelling](https://github.com/fmahoudeau/MiCT-RANet-ASL-FingerSpelling)

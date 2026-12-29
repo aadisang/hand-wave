@@ -1,13 +1,9 @@
-import { createQueryKeys } from "@lukemorales/query-key-factory";
 import { queryOptions } from "@tanstack/react-query";
-import { warmInference } from "@/lib/inference/client";
-
-const keys = createQueryKeys("inference", {
-  warmup: { queryKey: null, queryFn: warmInference },
-});
+import { warm } from "@/lib/inference/client";
 
 export const warmup = queryOptions({
-  ...keys.warmup,
+  queryKey: ["inference", "warmup"],
+  queryFn: warm,
   enabled: !import.meta.env.SSR,
   retry: false,
   refetchOnWindowFocus: false,

@@ -3,15 +3,14 @@ import type { ComponentProps, ReactElement } from "react";
 import { cn } from "@/lib/utils";
 import { surfaceVariants } from "./surface-variants";
 
-type SurfaceProps = ComponentProps<"div"> &
-  VariantProps<typeof surfaceVariants>;
+type Props = ComponentProps<"div"> & VariantProps<typeof surfaceVariants>;
 
 export function Surface({
   className,
   padding,
   radius,
   ...props
-}: SurfaceProps): ReactElement {
+}: Props): ReactElement {
   return (
     <div
       className={cn(surfaceVariants({ className, padding, radius }))}

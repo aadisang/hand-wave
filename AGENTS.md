@@ -8,3 +8,12 @@
 - Make architectural decisions for the long term. Do not accept a stopgap that only works for now and is meant to be replaced later.
 - Prefer E2E tests with repeatable evidence; keep isolated tests only for concrete bugs E2E misses.
 - Never write unit tests after implementation; list failure modes and write any required isolated tests first.
+
+## Commands
+
+- **Develop:** `pnpm dev`
+- **Check (format, lint, types, tests):** `pnpm check`
+- **Fix format and lint:** `pnpm fix`
+- **Types:** `pnpm typecheck`
+- **Tests, web and service:** `pnpm test`
+- **Tests, iOS:** run `WebSocketDeadlineTests` in Xcode

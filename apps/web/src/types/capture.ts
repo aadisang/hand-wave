@@ -1,27 +1,14 @@
-export type CameraState = {
+export type Source = "camera" | "screen";
+
+export type Capture = {
+  /** The requested source. Null while idle or after a failure. */
+  source: Source | null;
+  /** The live stream. Null until the source opens. */
+  stream: MediaStream | null;
   cameraId: string | null;
-  setCameraId: (cameraId: string | null) => void;
-};
-
-export type CaptureKind = "camera" | "screen";
-
-export type CaptureRequest =
-  | { kind: "camera"; cameraId: string | null }
-  | { kind: "screen" };
-
-export type CaptureState =
-  | { intent: null; status: "idle" }
-  | { intent: null; status: "error"; message: string }
-  | { intent: CaptureRequest; status: "starting" }
-  | {
-      intent: CaptureRequest;
-      status: "live";
-      stream: MediaStream;
-      frameRate: number | null;
-    };
-
-export type CaptureSession = CameraState & {
-  state: CaptureState;
-  start: (kind: CaptureKind) => void;
+  error: string | null;
+  starting: boolean;
+  start: (source: Source) => void;
   stop: () => void;
+  pick: (cameraId: string | null) => void;
 };

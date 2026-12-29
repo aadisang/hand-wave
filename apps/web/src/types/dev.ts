@@ -1,19 +1,14 @@
-import type { CaptureKind } from "@/types/capture";
-import type {
-  DecodeTrace,
-  FinalizeTrace,
-  Frame,
-  PredictTrace,
-} from "@/types/inference";
+import type { Source } from "@/types/capture";
+import type { Frame, Trace } from "@/types/inference";
 import type { FrameMetrics, HandFrame, HandSide } from "@/types/landmarks";
 
-export type DevTrace = DecodeTrace | FinalizeTrace | PredictTrace;
+export type DevTrace = Trace & { at: string };
 
 export type DevFrameTrace = {
   index: number;
   atMs: number;
   inferenceMs: number;
-  captureKind: CaptureKind;
+  captureKind: Source;
   selectedHand: HandSide | null;
   rawFrame: HandFrame;
   modelFrame: HandFrame | null;
@@ -27,28 +22,32 @@ export type DevRecording = {
   frames: DevFrameTrace[];
 };
 
+export type DevStats = {
+  fps: number;
+  tripMs: number;
+  inferMs: number;
+};
+
 export type DevState = {
   enabled: boolean;
-  boundary: number;
   frame: HandFrame | null;
-  pipelineFps: number;
-  poseFps: number;
+  hand: DevStats;
+  pose: DevStats;
   presentedFps: number;
-  detectorRoundTripMs: number;
-  inferenceMs: number;
-  poseRoundTripMs: number;
-  poseInferenceMs: number;
-  traces: DevTrace[];
-  recording: DevRecording | null;
-  recordings: DevRecording[];
   toggle: () => void;
+  resetRates: () => void;
   push: (frame: HandFrame | null, metrics: FrameMetrics) => void;
   pushPose: (at: number, metrics: FrameMetrics) => void;
   pushPresentedFrames: (frames: number, at: number) => void;
-  resetRates: () => void;
-  pushTrace: (trace: DevTrace) => void;
-  startRecording: (label: string) => void;
-  stopRecording: () => void;
-  markBoundary: () => void;
-  pushFrameTrace: (trace: Omit<DevFrameTrace, "atMs" | "index">) => void;
+};
+
+export type RecorderState = {
+  boundary: number;
+  traces: DevTrace[];
+  recording: DevRecording | null;
+  recordings: DevRecording[];
+  pushTrace: (trace: Trace) => void;
+  pushFrame: (frame: Omit<DevFrameTrace, "atMs" | "index">) => void;
+  record: (label: string) => void;
+  stop: () => void;
 };

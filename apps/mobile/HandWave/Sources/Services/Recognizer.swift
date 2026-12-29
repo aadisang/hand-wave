@@ -14,7 +14,6 @@ actor Recognizer {
   private var isInferenceReady = false
   private var backendFailure: InferenceFailure?
   private var warmupTask: Task<Void, Never>?
-  private var eventHandler: InferSession.EventHandler?
   private var bufferedFrames: [BufferedFrame] = []
   private var isReplaying = false
   private var generation = 0
@@ -37,7 +36,6 @@ actor Recognizer {
     generation &+= 1
     let startGeneration = generation
     await inference.setEventHandler(onEvent)
-    eventHandler = onEvent
     try await prepare()
     guard generation == startGeneration else { throw CancellationError() }
     startWarmup(generation: startGeneration)
@@ -57,22 +55,19 @@ actor Recognizer {
       isMirrored: cameraFrame.isMirrored
     )
     try Task.checkCancellation()
-    let result: (event: RecognitionEvent?, failure: InferenceFailure?)
     if isInferenceReady, !isReplaying {
-      result = await ingest(detection.inferenceFrame, at: detection.timestampMs)
+      await ingest(detection.inferenceFrame, at: detection.timestampMs)
     } else {
       buffer(detection.inferenceFrame, at: detection.timestampMs)
       startWarmup(generation: generation)
-      result = (nil, backendFailure)
     }
     return RecognitionOutput(
-      event: result.event,
       overlay: detection.overlayFrame,
       hasLandmarks: detection.inferenceFrame != nil,
       needsPose: detection.inferenceFrame == nil
         && (!detection.overlayFrame.landmarks.rightHandLandmarks.isEmpty
           || !detection.overlayFrame.landmarks.leftHandLandmarks.isEmpty),
-      backendFailure: result.failure
+      backendFailure: backendFailure
     )
   }
 
@@ -83,24 +78,18 @@ actor Recognizer {
     isInferenceReady = false
     isReplaying = false
     backendFailure = nil
-    eventHandler = nil
     bufferedFrames.removeAll(keepingCapacity: true)
     await detector.resetSelection()
     await inference.stop()
   }
 
-  private func ingest(
-    _ frame: LandmarkFrame?,
-    at timestampMs: Int
-  ) async -> (event: RecognitionEvent?, failure: InferenceFailure?) {
+  private func ingest(_ frame: LandmarkFrame?, at timestampMs: Int) async {
     do {
-      let event = try await inference.ingest(frame, at: timestampMs)
+      try await inference.ingest(frame, at: timestampMs)
       backendFailure = nil
-      return (event, nil)
     } catch {
       record(error)
       startWarmup(generation: generation)
-      return (nil, backendFailure)
     }
   }
 
@@ -155,12 +144,7 @@ actor Recognizer {
     while generation == expectedGeneration, !Task.isCancelled, !bufferedFrames.isEmpty {
       let buffered = bufferedFrames.removeFirst()
       do {
-        if let event = try await inference.ingest(
-          buffered.frame,
-          at: buffered.timestampMs
-        ) {
-          await eventHandler?(event)
-        }
+        try await inference.ingest(buffered.frame, at: buffered.timestampMs)
       } catch let failure {
         bufferedFrames.insert(buffered, at: 0)
         throw failure

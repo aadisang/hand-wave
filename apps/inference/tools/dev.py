@@ -24,13 +24,12 @@ ENDPOINT = ROOT / "apps/mobile/Configurations/DebugEndpoint.xcconfig"
 STATE = ROOT / ".handwave"
 
 
-def endpoint_from_output(line: str, suffix: str) -> str | None:
-    # Modal serve has no machine-readable output option. Accept only this
-    # session's native dev suffix; readiness also checks its deployment ID.
-    match = re.search(r"https://[a-z0-9-]+\.modal\.run", line)
-    if match and match[0].endswith(f"-{suffix}.modal.run"):
-        return match[0]
-    return None
+def endpoint_from_output(line: str) -> str | None:
+    # Modal serve has no machine-readable output and no lookup for a served app.
+    # Take the URL it prints in any host shape; `verify_backend` then proves by
+    # deployment ID that the endpoint is this session's.
+    match = re.search(r"https://[a-z0-9.-]+\.modal\.run", line)
+    return match[0] if match else None
 
 
 def stop(process: subprocess.Popen | None) -> None:
@@ -102,7 +101,7 @@ def run(backend_only: bool) -> None:
                 if time.monotonic() >= deadline:
                     raise TimeoutError("Timed out building the development backend")
                 try:
-                    url = endpoint_from_output(lines.get(timeout=0.2), suffix)
+                    url = endpoint_from_output(lines.get(timeout=0.2))
                 except Empty:
                     pass
             backend = BackendManifest.model_validate(

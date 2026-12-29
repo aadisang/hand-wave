@@ -4,10 +4,8 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 
-from inference.schemas import frame_values
-
 if TYPE_CHECKING:
-    from inference.schemas import LandmarkFrame
+    from inference.schemas import Frame
 
 N_HAND = 21
 N_POSE = 33
@@ -17,12 +15,10 @@ WRIST = 0
 MIDDLE_FINGER_MCP = 9
 
 
-def frames_to_features(frames: list[LandmarkFrame]) -> np.ndarray:
+def frames_to_features(frames: list[Frame]) -> np.ndarray:
     if not frames:
         raise ValueError("at least one frame is required")
-    landmarks = np.asarray([frame_values(frame) for frame in frames], dtype=np.float32).reshape(
-        len(frames), N_JOINTS, 3
-    )
+    landmarks = np.asarray(frames, dtype=np.float32).reshape(len(frames), N_JOINTS, 3)
     if landmarks.shape[1:] != (N_JOINTS, 3):
         raise ValueError(
             f"expected each frame to contain {N_JOINTS} landmarks "

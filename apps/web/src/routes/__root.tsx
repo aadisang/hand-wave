@@ -2,7 +2,7 @@
 
 import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { NotFound } from "@/components/app/not-found";
-import { RootDocument } from "@/components/app/document";
+import { Shell } from "@/components/app/shell";
 import { appJsonLd, homeUrl, site } from "@/config/site";
 import appCss from "./globals.css?url";
 
@@ -43,5 +43,5 @@ export const Route = createRootRoute({
   }),
   component: Outlet,
   notFoundComponent: NotFound,
-  shellComponent: RootDocument,
+  shellComponent: Shell,
 });

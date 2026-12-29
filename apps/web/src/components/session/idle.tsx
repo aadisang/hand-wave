@@ -4,7 +4,7 @@ type Props = {
   error: string | null;
 };
 
-export function IdleStage({ error }: Props) {
+export function Idle({ error }: Props) {
   return (
     <div className="flex h-full w-full items-center justify-center px-6 pb-20 pt-8">
       <div className="max-w-xs space-y-3 text-center">

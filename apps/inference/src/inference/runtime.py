@@ -23,7 +23,7 @@ from inference.network import load_model, resolve_device, sequence_confidence
 from inference.text_normalizer import normalize_prediction_text
 
 if TYPE_CHECKING:
-    from inference.schemas import LandmarkFrame
+    from inference.schemas import Frame
     from inference.settings import AssetSettings
 
 
@@ -45,11 +45,11 @@ class HandwaveRuntime:
         self.allowed_token_ids = allowed_token_ids("abcdefghijklmnopqrstuvwxyz ")
 
     @torch.no_grad()
-    def predict(self, frames: list[LandmarkFrame]) -> DecodedText:
+    def predict(self, frames: list[Frame]) -> DecodedText:
         return self.decode_emission(self.encode(frames))
 
     @torch.no_grad()
-    def encode(self, frames: list[LandmarkFrame]) -> RuntimeEmission:
+    def encode(self, frames: list[Frame]) -> RuntimeEmission:
         features = frames_to_features(frames)
         tensor = torch.from_numpy(features).unsqueeze(0).to(self.device)
         lengths = torch.tensor([features.shape[0]], device=self.device)
