@@ -2,8 +2,14 @@ import { cfg } from "@hand-wave/contract";
 import { WebSocket as PartySocket } from "partysocket";
 import * as z from "zod";
 import { env } from "@/config/env";
-import { compact } from "@/lib/inference/frames";
-import type { Caption, Connection, Message, Tick } from "@/types/inference";
+import { round } from "@/lib/inference/frames";
+import type {
+  Caption,
+  Connection,
+  Message,
+  Request,
+  Tick,
+} from "@/types/inference";
 
 const retryCode = 4000;
 const openMs = 120_000;
@@ -35,9 +41,9 @@ export function connect(
   // Ticks made before the server is ready. Null once it is.
   let waiting: Tick[] | null = [];
 
-  const post = (body: object) => socket.send(JSON.stringify(body));
-  const frames = (ticks: Tick[]) =>
-    post({ type: "frames", frames: compact(ticks) });
+  const post = (request: Request) => socket.send(JSON.stringify(request));
+  const tick = (frame: Tick) =>
+    post(frame ? { type: "frame", frame: round(frame) } : { type: "frame" });
 
   const receive = (message: Message) => {
     if (message.type === "caption") {
@@ -47,7 +53,7 @@ export function connect(
     } else {
       // A new connection has a new server session.
       post({ type: "reset", epoch });
-      if (waiting?.length) frames(waiting);
+      waiting?.forEach(tick);
       waiting = null;
       status("ready");
     }
@@ -71,9 +77,9 @@ export function connect(
   });
 
   return {
-    send(tick: Tick) {
-      if (waiting) waiting = [...waiting, tick].slice(-cfg.decode.window);
-      else frames([tick]);
+    send(frame: Tick) {
+      if (waiting) waiting = [...waiting, frame].slice(-cfg.decode.window);
+      else tick(frame);
     },
     reset() {
       epoch += 1;

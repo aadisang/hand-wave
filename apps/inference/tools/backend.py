@@ -59,9 +59,10 @@ async def verify_backend(backend: BackendManifest) -> None:
             # A moving hand that then leaves: the service decodes it and ends it.
             sign = [[index * 0.01] * 162 for index in range(STREAM.min + 1)]
             StreamMessage.model_validate(await socket.receive_json())
-            await socket.send_json(
-                {"type": "frames", "frames": [*sign, *[None] * (STREAM.lost + 1)]}
-            )
+            for frame in sign:
+                await socket.send_json({"type": "frame", "frame": frame})
+            for _ in range(STREAM.lost + 1):
+                await socket.send_json({"type": "frame"})
             trace = (await caption()).trace
             if not trace or not trace.prediction or not trace.decode:
                 raise RuntimeError("Inference smoke test did not execute the model")

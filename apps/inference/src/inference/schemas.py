@@ -3,7 +3,6 @@ from inference.generated.schemas import (
     EndpointReason,
     FinalizeTrace,
     HealthOut,
-    LandmarkFrameItem,
     PredictIn,
     Prediction,
     PredictOut,
@@ -13,13 +12,13 @@ from inference.generated.schemas import (
     StreamErrorMessage,
     StreamReadyMessage,
     StreamRequest,
+    StreamResetRequest,
 )
 
-N_FEATURES = 162
-LandmarkFrame = LandmarkFrameItem
+# One hand and one pose as 162 numbers: 54 landmarks of x, y and z.
+Frame = list[float]
 __all__ = [
-    "LandmarkFrame",
-    "N_FEATURES",
+    "Frame",
     "PredictIn",
     "PredictOut",
     "Prediction",
@@ -33,11 +32,5 @@ __all__ = [
     "StreamErrorMessage",
     "StreamReadyMessage",
     "StreamRequest",
-    "frame_values",
+    "StreamResetRequest",
 ]
-
-
-def frame_values(frame: LandmarkFrame | list[float]) -> list[float]:
-    if isinstance(frame, LandmarkFrame):
-        return frame.root
-    return frame

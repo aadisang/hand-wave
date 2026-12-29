@@ -11,6 +11,8 @@ actor InferClient {
   private let baseURL = InferClient.configuredURL
   private var socket: URLSessionWebSocketTask?
   private var receiver: Task<Void, Never>?
+  private var sender: Task<Void, Never>?
+  private var outgoing: AsyncStream<String>.Continuation?
 
   /// Connects and waits until the service is ready for frames. Later captions
   /// go to `onCaption`. A connection that drops after this reports `onFailure` once.
@@ -25,23 +27,44 @@ actor InferClient {
     task.resume()
 
     let first = try await deadline(Self.handshakeTimeout, on: task) {
-      try StreamMessage.decode(from: try await task.receive().data)
+      try await Self.message(from: task)
     }
     guard task === socket else { throw .cancelled }
-    guard case .ready = first else {
+    guard case .typeInferenceStreamReadyMessage = first else {
       close()
       throw .unexpected("Inference stream handshake failed.")
     }
     AppLog.inference.notice("Inference WebSocket connected")
 
+    // One writer preserves reset/frame ordering without blocking the detector.
+    let (messages, continuation) = AsyncStream<String>.makeStream(
+      bufferingPolicy: .bufferingOldest(256))
+    outgoing = continuation
+    sender = Task { [weak self] in
+      do {
+        for await text in messages {
+          try Task.checkCancellation()
+          try await withWebSocketDeadline(
+            timeout: Self.sendTimeout,
+            cancel: { task.cancel(with: .goingAway, reason: nil) }
+          ) {
+            try await task.send(.string(text))
+          }
+        }
+      } catch {
+        guard !Task.isCancelled, await self?.drop(task) == true else { return }
+        await onFailure(error as? InferenceFailure ?? .requestFailed(error.localizedDescription))
+      }
+    }
+
     receiver = Task { [weak self] in
       do {
         while true {
-          switch try StreamMessage.decode(from: try await task.receive().data) {
-          case .caption(let caption): await onCaption(caption)
-          case .error(let detail):
-            AppLog.inference.error("Recognition failed: \(detail, privacy: .private)")
-          case .ready: break
+          switch try await Self.message(from: task) {
+          case .typeInferenceStreamCaptionMessage(let caption): await onCaption(caption)
+          case .typeInferenceStreamErrorMessage(let error):
+            AppLog.inference.error("Recognition failed: \(error.detail, privacy: .private)")
+          case .typeInferenceStreamReadyMessage: break
           }
         }
       } catch {
@@ -54,24 +77,46 @@ actor InferClient {
     }
   }
 
-  func send(_ request: some Encodable & Sendable) async throws(InferenceFailure) {
-    guard let task = socket else { throw .requestFailed("The inference stream is closed.") }
+  /// One tick of the fixed frame rate. A nil frame means no hand is in view.
+  func send(_ frame: InferenceLandmarkFrame?) throws(InferenceFailure) {
+    try enqueue(.typeInferenceStreamFrameRequest(.init(type: .frame, frame: frame)))
+  }
+
+  /// Abandons the current sign. Later captions carry `epoch`.
+  func reset(epoch: Int) throws(InferenceFailure) {
+    try enqueue(.typeInferenceStreamResetRequest(.init(type: .reset, epoch: epoch)))
+  }
+
+  private func enqueue(_ request: InferenceStreamRequest) throws(InferenceFailure) {
+    guard let outgoing else { throw .requestFailed("The inference stream is closed.") }
     let text: String
     do {
       text = String(decoding: try JSONEncoder().encode(request), as: UTF8.self)
     } catch {
       throw .encodeRequestFailed(error.localizedDescription)
     }
-    try await deadline(Self.sendTimeout, on: task) {
-      try await task.send(.string(text))
+    guard case .enqueued = outgoing.yield(text) else {
+      // Reconnect rather than silently dropping ticks or a reset.
+      close()
+      throw .requestFailed("The inference stream fell behind.")
     }
   }
 
   func close() {
+    outgoing?.finish()
+    outgoing = nil
+    sender?.cancel()
+    sender = nil
     receiver?.cancel()
     receiver = nil
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
+  }
+
+  private static func message(
+    from task: URLSessionWebSocketTask
+  ) async throws -> InferenceStreamMessage {
+    try JSONDecoder().decode(InferenceStreamMessage.self, from: try await task.receive().data)
   }
 
   /// True if `task` was the live socket, which is now closed.

@@ -5,26 +5,25 @@ import asyncio
 
 import pytest
 
-from inference import streaming
+from inference import recognition
 from inference.generated.tunings import STREAM
-from inference.recognition import empty_state
+from inference.recognition import Reply
 from inference.schemas import (
     EndpointReason,
     FinalizeTrace,
-    LandmarkFrame,
+    Frame,
     Prediction,
     RecognitionTrace,
     StreamCaptionMessage,
 )
-from inference.state import RecognizeIn, RecognizeOut
 from inference.streaming import RecognitionStream
 
 pytestmark = pytest.mark.anyio
 HOLD = round(2 * STREAM.hold_ms * STREAM.fps / 1_000)
 
 
-def frame(offset: float) -> LandmarkFrame:
-    return LandmarkFrame(root=[offset] * 162)
+def frame(offset: float) -> Frame:
+    return [offset] * 162
 
 
 def word(label: str) -> Prediction:
@@ -32,18 +31,28 @@ def word(label: str) -> Prediction:
 
 
 class Model:
-    """Stands in for `recognize`: every call waits until the test answers it."""
+    """Stands in for recognition: every call waits until the test answers it."""
 
     def __init__(self) -> None:
-        self.calls: list[tuple[RecognizeIn, asyncio.Future[RecognizeOut]]] = []
+        self.inputs: list[tuple[object, list[Frame]]] = []
+        # Whether each call finalizes a sign, and the reply it waits for.
+        self.calls: list[tuple[bool, asyncio.Future[Reply]]] = []
 
-    async def __call__(self, payload: RecognizeIn, _backend: object) -> RecognizeOut:
-        reply: asyncio.Future[RecognizeOut] = asyncio.get_running_loop().create_future()
-        self.calls.append((payload, reply))
+    async def ask(self, finalize: bool) -> Reply:
+        reply: asyncio.Future[Reply] = asyncio.get_running_loop().create_future()
+        self.calls.append((finalize, reply))
         return await reply
 
+    async def decode(self, evidence: object, frames: list[Frame], *_: object) -> Reply:
+        self.inputs.append((evidence, frames))
+        return await self.ask(False)
+
+    async def finalize(self, evidence: object, frames: list[Frame], *_: object) -> Reply:
+        self.inputs.append((evidence, frames))
+        return await self.ask(True)
+
     async def answer(self, label: str | None, *, committed: bool = False) -> None:
-        payload, reply = self.calls[-1]
+        finalize, reply = self.calls[-1]
         trace = RecognitionTrace(
             finalize=FinalizeTrace(
                 text=label or "",
@@ -52,17 +61,10 @@ class Model:
                 endpoint_reason=EndpointReason.idle,
                 segment_frames=0,
             )
-            if payload.finalize
+            if finalize
             else None
         )
-        reply.set_result(
-            RecognizeOut(
-                state=empty_state(),
-                display_prediction=word(label) if label else None,
-                committed=committed,
-                trace=trace,
-            )
-        )
+        reply.set_result(Reply(word(label) if label else None, committed, trace))
         await asyncio.sleep(0)
         await asyncio.sleep(0)
 
@@ -70,7 +72,8 @@ class Model:
 @pytest.fixture
 def model(monkeypatch: pytest.MonkeyPatch) -> Model:
     model = Model()
-    monkeypatch.setattr(streaming, "recognize", model)
+    monkeypatch.setattr(recognition, "decode", model.decode)
+    monkeypatch.setattr(recognition, "finalize", model.finalize)
     return model
 
 
@@ -79,9 +82,9 @@ def session() -> tuple[RecognitionStream, list[StreamCaptionMessage]]:
     return RecognitionStream(backend=None, send=sent.append), sent  # type: ignore[arg-type]
 
 
-async def feed(stream: RecognitionStream, frames: list[LandmarkFrame | None]) -> None:
+async def feed(stream: RecognitionStream, frames: list[Frame | None]) -> None:
     for item in frames:
-        stream.feed(item)
+        await stream.feed(item)
     # Let a decode that these frames started reach the model.
     await asyncio.sleep(0)
 
@@ -109,10 +112,40 @@ async def test_a_sign_that_ends_during_a_decode_is_still_finalized(model: Model)
 
     await model.answer("cat")
     assert captions(sent) == [("cat", False)]
-    assert len(model.calls) == 2 and model.calls[1][0].finalize
+    assert len(model.calls) == 2 and model.calls[1][0]
 
     await model.answer("cat", committed=True)
     assert captions(sent) == [("cat", False), ("cat", True)]
+
+
+@pytest.mark.parametrize("finalizing", [False, True])
+async def test_later_sign_waits_for_its_own_decode(model: Model, finalizing: bool) -> None:
+    stream, sent = session()
+    await sign(stream, STREAM.min + 1)
+    await gone(stream, STREAM.lost + 1)
+    if finalizing:
+        await model.answer("cat")
+
+    async def later() -> None:
+        await sign(stream, STREAM.min + 2, start=2)
+        await gone(stream, STREAM.lost + 1)
+
+    pending = asyncio.create_task(later())
+    await asyncio.sleep(0)
+    await asyncio.sleep(0)
+    if not finalizing:
+        await model.answer("cat")
+    await model.answer("cat", committed=True)
+    await pending
+    assert [final for final, _ in model.calls] == [False, True, False]
+    await model.answer("dog")
+    await model.answer("dog", committed=True)
+    first, first_end, second, second_end = model.inputs
+    assert first[0] is first_end[0] and second[0] is second_end[0]
+    assert first[0] is not second[0]
+    assert first_end[1][0] == frame(0)
+    assert second_end[1][0] == frame(2.01)
+    assert [text for text, committed in captions(sent) if committed] == ["cat", "dog"]
 
 
 async def test_a_short_hold_inside_a_sign_does_not_end_it(model: Model) -> None:
@@ -124,7 +157,7 @@ async def test_a_short_hold_inside_a_sign_does_not_end_it(model: Model) -> None:
     await model.answer("cat")
     await sign(stream, STREAM.stride, start=2)
 
-    assert not any(payload.finalize for payload, _ in model.calls)
+    assert not any(finalize for finalize, _ in model.calls)
 
 
 async def test_a_reply_abandoned_by_a_reset_shows_nothing(model: Model) -> None:

@@ -58,7 +58,8 @@ describe("inference WebSocket client", () => {
 
     expect(requests(socket)).toEqual([
       { type: "reset", epoch: 0 },
-      { type: "frames", frames: [frame(0), null] },
+      { type: "frame", frame: frame(0) },
+      { type: "frame" },
     ]);
     client.close();
   });

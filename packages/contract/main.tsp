@@ -1,5 +1,6 @@
 import "@typespec/http";
 import "@typespec/json-schema";
+import "@typespec/openapi";
 import "@typespec/openapi3";
 
 using TypeSpec.Http;
@@ -92,13 +93,10 @@ model RecognitionTrace {
   finalize?: FinalizeTrace | null;
 }
 
-/** One entry for each tick of the fixed frame rate. Null means no hand in view. */
-model StreamFramesRequest {
-  type: "frames";
-
-  @minItems(1)
-  @maxItems(192)
-  frames: (LandmarkFrame | null)[];
+/** One tick of the fixed frame rate. No frame means no hand in view. */
+model StreamFrameRequest {
+  type: "frame";
+  frame?: LandmarkFrame;
 }
 
 /** Abandons the current sign. Later captions carry this epoch. */
@@ -109,8 +107,9 @@ model StreamResetRequest {
   epoch: int32;
 }
 
+@OpenAPI.oneOf
 union StreamRequest {
-  frames: StreamFramesRequest,
+  frame: StreamFrameRequest,
   reset: StreamResetRequest,
 }
 
@@ -138,6 +137,7 @@ model StreamErrorMessage {
   detail: string;
 }
 
+@OpenAPI.oneOf
 union StreamMessage {
   ready: StreamReadyMessage,
   caption: StreamCaptionMessage,

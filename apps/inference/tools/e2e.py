@@ -7,6 +7,7 @@ import asyncio
 import json
 import sys
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -86,6 +87,23 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
             transcript.append({"check": name, "request": payload})
             await ws.send_json(payload)
 
+        async def feed(
+            ws: aiohttp.ClientWebSocketResponse, name: str, frames: Sequence[list[float] | None]
+        ) -> None:
+            transcript.append({"check": name, "request": {"type": "frame", "ticks": len(frames)}})
+            for frame in frames:
+                await ws.send_json(
+                    {"type": "frame"} if frame is None else {"type": "frame", "frame": frame}
+                )
+
+        async def caption_of(
+            ws: aiohttp.ClientWebSocketResponse, name: str, epoch: int
+        ) -> dict[str, Any]:
+            # As a client does, skip the captions of a sign that a reset abandoned.
+            while (caption := await receive(ws, name, "caption"))["epoch"] != epoch:
+                pass
+            return caption
+
         async def decode(
             ws: aiohttp.ClientWebSocketResponse,
             name: str,
@@ -93,15 +111,14 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
             buffered: int,
             epoch: int = 0,
         ) -> None:
-            await send(ws, name, {"type": "frames", "frames": frames})
-            caption = await receive(ws, name, "caption")
+            await feed(ws, name, frames)
+            caption = await caption_of(ws, name, epoch)
             trace = caption["trace"]
             check(trace.get("prediction") is not None, f"{name}: model did not run")
             check(
                 trace.get("decode", {}).get("buffered_frames") == buffered,
                 f"{name}: wrong stream window",
             )
-            check(caption["epoch"] == epoch, f"{name}: wrong epoch")
             passed(name)
 
         async def rejected(
@@ -117,14 +134,9 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
             passed("versioned stream handshake")
             await decode(ws, "actual checkpoint inference", still(FIRST), FIRST)
             await decode(ws, "frames accumulate", still(STREAM.stride), FIRST + STREAM.stride)
-            await rejected(ws, "bad feature width", {"type": "frames", "frames": [[0.0]]})
+            await rejected(ws, "bad feature width", {"type": "frame", "frame": [0.0]})
             await rejected(ws, "unknown message", {"type": "recognize", "frames": still(1)})
             await rejected(ws, "missing epoch", {"type": "reset"})
-            await rejected(
-                ws,
-                "oversized frame batch",
-                {"type": "frames", "frames": still(DECODE.window + 1)},
-            )
             await decode(
                 ws,
                 "invalid input leaves stream usable and unchanged",
@@ -142,24 +154,26 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
                 still(STREAM.stride),
                 FIRST + 3 * STREAM.stride,
             )
-            # One message is one burst: its decode starts at the first frame that is due.
-            await send(ws, "fill the window", {"type": "frames", "frames": still(DECODE.window)})
-            await receive(ws, "fill the window", "caption")
-            await decode(ws, "rolling window remains bounded", still(STREAM.stride), DECODE.window)
+            # Decodes skip frames while the model is busy, so feed until one sees a full window.
+            name = "rolling window remains bounded"
+            await feed(ws, name, still(DECODE.window))
+            while True:
+                buffered = (await caption_of(ws, name, 0))["trace"]["decode"]["buffered_frames"]
+                check(buffered <= DECODE.window, f"{name}: window grew to {buffered}")
+                if buffered == DECODE.window:
+                    break
+                await feed(ws, name, still(STREAM.stride))
+            passed(name)
 
             await send(ws, "reset", {"type": "reset", "epoch": 7})
-            await send(
-                ws,
-                "sign then no hand",
-                {"type": "frames", "frames": [*moving(FIRST), *[None] * (STREAM.lost + 1)]},
-            )
-            caption = await receive(ws, "reset starts a fresh sign", "caption")
+            await feed(ws, "sign then no hand", [*moving(FIRST), *[None] * (STREAM.lost + 1)])
+            caption = await caption_of(ws, "reset starts a fresh sign", 7)
             check(
-                caption["epoch"] == 7 and caption["trace"]["decode"]["buffered_frames"] == FIRST,
+                caption["trace"]["decode"]["buffered_frames"] == FIRST,
                 "Reset kept the previous sign",
             )
             passed("reset starts a fresh sign")
-            final = await receive(ws, "service ends the sign", "caption")
+            final = await caption_of(ws, "service ends the sign", 7)
             finalize = final["trace"].get("finalize")
             check(finalize is not None, "The service did not finalize a sign whose hand left")
             check(finalize["endpoint_reason"] == "landmark-lost", "Wrong endpoint reason")

@@ -30,12 +30,13 @@ actor InferSession {
 
   func start() async throws(InferenceFailure) {
     failure = nil
+    await resetCaption()
     try await client.open(
       onCaption: { [weak self] in await self?.receive($0) },
       onFailure: { [weak self] in await self?.fail($0) }
     )
     // A new connection has a new server session.
-    try await client.send(InferenceStreamResetRequest(type: .reset, epoch: epoch))
+    try await client.reset(epoch: epoch)
   }
 
   func stop() async {
@@ -54,35 +55,38 @@ actor InferSession {
       throw failure
     }
     if let last = clock, timestampMs - last.at > Self.stallMs {
-      clock = nil
-      epoch += 1
-      try await client.send(InferenceStreamResetRequest(type: .reset, epoch: epoch))
+      await resetCaption()
+      try await client.reset(epoch: epoch)
     }
     guard let from = clock else {
       clock = Clock(frame: frame, at: timestampMs, due: Double(timestampMs) + Self.frameMs)
-      return try await client.send(StreamFrames(frames: [frame?.inferenceFeatures]))
+      return try await client.send(frame?.inferenceFeatures)
     }
 
-    var ticks: [InferenceLandmarkFrameItem?] = []
     var due = from.due
     while due <= Double(timestampMs) {
       let progress = (due - Double(from.at)) / Double(timestampMs - from.at)
-      ticks.append(Self.interpolate(from: from.frame, to: frame, progress: progress))
+      try await client.send(Self.interpolate(from: from.frame, to: frame, progress: progress))
       due += Self.frameMs
     }
     clock = Clock(frame: frame, at: timestampMs, due: due)
-    if !ticks.isEmpty {
-      try await client.send(StreamFrames(frames: ticks))
-    }
+  }
+
+  private func resetCaption() async {
+    clock = nil
+    epoch += 1
+    await clearCaption()
+  }
+
+  private func clearCaption() async {
+    guard isShowing else { return }
+    isShowing = false
+    await eventHandler?(.clear)
   }
 
   private func receive(_ caption: InferenceStreamCaptionMessage) async {
     guard caption.epoch == epoch else { return }
-    guard let shown = caption.prediction else {
-      if isShowing { await eventHandler?(.clear) }
-      isShowing = false
-      return
-    }
+    guard let shown = caption.prediction else { return await clearCaption() }
     isShowing = true
     let prediction = Prediction(
       text: shown.label,
@@ -100,7 +104,7 @@ actor InferSession {
     from start: LandmarkFrame?,
     to end: LandmarkFrame?,
     progress: Double
-  ) -> InferenceLandmarkFrameItem? {
+  ) -> InferenceLandmarkFrame? {
     guard let end else { return nil }
     guard let start, start.landmarks.count == end.landmarks.count else {
       return end.inferenceFeatures

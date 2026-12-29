@@ -50,11 +50,13 @@ final class BackendIntegrationTests: XCTestCase {
     addTeardownBlock { await client.close() }
 
     /// A hand that moves for `count` frames and then leaves the view.
-    func sign(_ count: Int) -> StreamFrames {
-      let moving = (0..<count).map { index in
-        [Double](repeating: Double(index) * 0.01, count: 162)
+    func sign(_ count: Int) async throws {
+      for index in 0..<count {
+        try await client.send([Double](repeating: Double(index) * 0.01, count: 162))
       }
-      return StreamFrames(frames: moving + Array(repeating: nil, count: InferCfg.Stream.lost + 1))
+      for _ in 0...InferCfg.Stream.lost {
+        try await client.send(nil)
+      }
     }
 
     func exchange(_ name: String, epoch: Int) async throws {
@@ -62,10 +64,10 @@ final class BackendIntegrationTests: XCTestCase {
         onCaption: { await captions.add($0) },
         onFailure: { await captions.fail($0) }
       )
-      try await client.send(InferenceStreamResetRequest(type: .reset, epoch: epoch))
+      try await client.reset(epoch: epoch)
       // The first decode of a sign runs one frame after the minimum length.
       let frames = InferCfg.Stream.min + 1
-      try await client.send(sign(frames))
+      try await sign(frames)
 
       let decoded = try await captions.next()
       XCTAssertEqual(decoded.epoch, epoch)

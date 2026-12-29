@@ -5,23 +5,24 @@ from __future__ import annotations
 import asyncio
 import logging
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 from itertools import islice
 
+from inference import recognition
 from inference.generated.tunings import DECODE, STREAM
 from inference.model import ModelBackend
-from inference.recognition import recognize
+from inference.policy import Evidence
+from inference.recognition import Context, Reply
 from inference.schemas import (
     EndpointReason,
-    LandmarkFrame,
+    Frame,
     Prediction,
     RecognitionTrace,
     StreamCaptionMessage,
     StreamErrorMessage,
     StreamReadyMessage,
 )
-from inference.state import RecognitionContext, RecognitionState, RecognizeIn, RecognizeOut
 
 logger = logging.getLogger(__name__)
 
@@ -36,9 +37,9 @@ HOLD = round(2 * STREAM.hold_ms * STREAM.fps / 1_000)
 class Still:
     """A hand is in view and has not moved yet."""
 
-    frames: deque[LandmarkFrame] = field(default_factory=lambda: deque(maxlen=DECODE.window))
+    frames: deque[Frame] = field(default_factory=lambda: deque(maxlen=DECODE.window))
     seen: int = 0
-    last: LandmarkFrame | None = None
+    last: Frame | None = None
     started_at: int | None = None
     decoded_at: int | None = None
 
@@ -55,15 +56,15 @@ class Moving(Still):
 class Ended:
     """The sign is over. The next one starts when the hand moves again."""
 
-    last: LandmarkFrame | None = None
+    last: Frame | None = None
 
 
 @dataclass
 class Sign:
     """What finalizes a sign: its frames and how it ended."""
 
-    frames: list[LandmarkFrame]
-    context: RecognitionContext
+    frames: list[Frame]
+    context: Context
 
 
 @dataclass
@@ -91,7 +92,7 @@ class RecognitionStream:
         self.tick = 0
         self.segment: Still | Moving | Ended = Still()
         self.flight: Decoding | Finalizing | None = None
-        self.state: RecognitionState | None = None
+        self.evidence: Evidence | None = None
         self.shown: Prediction | None = None
         self.hold_until: int | None = None
 
@@ -99,14 +100,18 @@ class RecognitionStream:
         self.close()
         self.epoch = epoch
         self.segment = Still()
-        self.state = self.shown = self.hold_until = None
+        self.evidence = self.shown = self.hold_until = None
 
     def close(self) -> None:
         if self.flight:
             self.flight.task.cancel()
         self.flight = None
 
-    def feed(self, frame: LandmarkFrame | None) -> None:
+    async def feed(self, frame: Frame | None) -> None:
+        # Leave later frames in the transport until this sign's decode and
+        # finalize have both finished. A decode can start a new finalize task.
+        while frame is not None and isinstance(self.segment, Ended) and self.flight:
+            await self.flight.task
         self.tick += 1
         if self.hold_until is not None and self.tick >= self.hold_until:
             self.clear()
@@ -115,7 +120,7 @@ class RecognitionStream:
         else:
             self.sample(frame)
 
-    def sample(self, frame: LandmarkFrame) -> None:
+    def sample(self, frame: Frame) -> None:
         speed = motion(self.segment.last, frame)
         moved = speed >= STREAM.motion
         if moved:
@@ -160,9 +165,9 @@ class RecognitionStream:
         if isinstance(segment, Ended):
             return
         short = self.since(segment.started_at) < STREAM.min
-        if not isinstance(segment, Moving) or (short and self.state is None and not self.flight):
+        if not isinstance(segment, Moving) or (short and self.evidence is None and not self.flight):
             self.clear()
-            self.state = None
+            self.evidence = None
             self.segment = Still()
             return
         segment.missing_since = segment.missing_since or self.tick
@@ -181,46 +186,47 @@ class RecognitionStream:
             self.flight.ended = sign
         elif not self.flight:
             self.finalize(sign)
-        # A sign that ends while the one before it finalizes was never decoded.
 
-    def decode(self, frames: list[LandmarkFrame], context: RecognitionContext) -> None:
+    def decode(self, frames: list[Frame], context: Context) -> None:
+        evidence = self.evidence or Evidence()
+
         async def run() -> None:
-            out = await self.ask(RecognizeIn(frames=frames, state=self.state, context=context))
+            reply = await self.ask(recognition.decode(evidence, frames, context, self.backend))
             ended = self.flight.ended if isinstance(self.flight, Decoding) else None
             self.flight = None
-            if out is not None:
-                self.state = out.state
-                self.show(out.display_prediction, False, out.trace)
+            if reply is not None:
+                self.evidence = evidence
+                self.show(reply.prediction, False, reply.trace)
             if ended:
                 self.finalize(ended)
 
         self.flight = Decoding(asyncio.create_task(run()))
 
     def finalize(self, sign: Sign) -> None:
-        state, self.state = self.state, None
+        evidence, self.evidence = self.evidence, None
         # A sign that was never decoded has nothing to finalize.
-        if state is None:
+        if evidence is None:
             return self.clear()
 
         async def run() -> None:
-            out = await self.ask(
-                RecognizeIn(frames=sign.frames, state=state, context=sign.context, finalize=True)
+            reply = await self.ask(
+                recognition.finalize(evidence, sign.frames, sign.context, self.backend)
             )
             self.flight = None
-            if out is not None:
-                self.show(out.display_prediction, out.committed, out.trace)
-                if out.display_prediction:
+            if reply is not None:
+                self.show(reply.prediction, reply.committed, reply.trace)
+                if reply.prediction:
                     self.hold_until = self.tick + HOLD
 
         self.flight = Finalizing(asyncio.create_task(run()))
         return None
 
-    async def ask(self, payload: RecognizeIn) -> RecognizeOut | None:
+    async def ask(self, reply: Awaitable[Reply]) -> Reply | None:
         try:
-            return await recognize(payload, self.backend)
+            return await reply
         except Exception as error:
             logger.exception("recognition.failed")
-            self.state = None
+            self.evidence = None
             self.clear()
             if not isinstance(self.segment, Ended):
                 self.segment = Still()
@@ -256,21 +262,20 @@ class RecognitionStream:
 
     def context(
         self, segment: Still, speed: float, reason: EndpointReason | None = None
-    ) -> RecognitionContext:
-        moving = segment if isinstance(segment, Moving) else None
-        return RecognitionContext(
-            idle_frames=self.since(moving.idle_since) + 1 if moving and moving.idle_since else 0,
-            missing_frames=self.since(moving.missing_since) if moving else 0,
+    ) -> Context:
+        idle = segment.idle_since if isinstance(segment, Moving) else None
+        return Context(
+            idle_frames=self.since(idle) + 1 if idle else 0,
             segment_frames=segment.seen,
             motion=speed,
-            endpoint_reason=reason,
+            reason=reason,
         )
 
 
-def motion(before: LandmarkFrame | None, after: LandmarkFrame) -> float:
+def motion(before: Frame | None, after: Frame) -> float:
     """Mean x/y travel of the hand landmarks between two frames."""
     if before is None:
         return 0
-    travel = (abs(a - b) for a, b in zip(before.root, after.root, strict=True))
+    travel = (abs(a - b) for a, b in zip(before, after, strict=True))
     points = zip(*[islice(travel, HAND_POINTS * AXES)] * AXES, strict=True)
     return sum(x + y for x, y, _ in points) / HAND_POINTS
