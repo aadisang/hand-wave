@@ -497,9 +497,6 @@ final class StreamModel {
     if framingMessage != nextFramingMessage {
       framingMessage = nextFramingMessage
     }
-    if let event = output.event {
-      apply(event)
-    }
   }
 
   private func apply(_ event: RecognitionEvent) {

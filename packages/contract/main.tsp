@@ -64,69 +64,9 @@ model HealthOut {
   deployment_id: string;
 }
 
-enum RecognitionSource {
-  endpoint: "endpoint",
-  beam: "beam",
-  dominant: "dominant",
-  alternative: "alternative",
-  majority: "majority",
-}
-
-model RecognitionScored {
-  prediction: Prediction;
-  score: float64;
-  source: RecognitionSource;
-  lm_score?: float64 | null;
-  model_agrees: boolean;
-
-  @minValue(0)
-  streak: int32;
-}
-
-model RecognitionCount {
-  text: string;
-
-  @minValue(0)
-  count: int32;
-}
-
-model RecognitionState {
-  display?: RecognitionScored | null;
-  final_candidate?: RecognitionScored | null;
-  alternative_candidate?: RecognitionScored | null;
-  selected_text: string;
-
-  @minValue(0)
-  selected_streak: int32;
-
-  @minValue(0)
-  display_misses: int32;
-  counts: RecognitionCount[];
-  alternative_counts?: RecognitionCount[] | null;
-
-  @minValue(0)
-  alternative_misses?: int32;
-}
-
 enum EndpointReason {
   idle: "idle",
   landmarkLost: "landmark-lost",
-}
-
-model RecognitionContext {
-  @minValue(0)
-  idle_frames: int32;
-
-  @minValue(0)
-  missing_frames: int32;
-
-  @minValue(0)
-  segment_frames: int32;
-
-  @minValue(0)
-  motion: float64;
-
-  endpoint_reason?: EndpointReason | null;
 }
 
 model DecodeTrace {
@@ -152,79 +92,56 @@ model RecognitionTrace {
   finalize?: FinalizeTrace | null;
 }
 
-model RecognizeIn {
-  @maxItems(512)
-  frames?: LandmarkFrame[];
+/** One entry for each tick of the fixed frame rate. Null means no hand in view. */
+model StreamFramesRequest {
+  type: "frames";
 
-  state?: RecognitionState | null;
-  context: RecognitionContext;
-  finalize?: boolean;
-}
-
-model RecognizeOut {
-  state: RecognitionState;
-  display_prediction?: Prediction | null;
-  committed: boolean;
-  trace: RecognitionTrace;
-}
-
-model StreamEnvelope {
-  @minValue(0)
-  sequence: int32;
-
-  @minValue(1)
-  @maxValue(1)
-  protocol: int32;
-}
-
-model StreamPingRequest extends StreamEnvelope {
-  type: "ping";
-}
-
-model StreamResetRequest extends StreamEnvelope {
-  type: "reset";
-}
-
-model StreamRecognizeRequest extends StreamEnvelope {
-  type: "recognize";
-
+  @minItems(1)
   @maxItems(192)
-  frames?: LandmarkFrame[];
+  frames: (LandmarkFrame | null)[];
+}
 
-  state?: RecognitionState | null;
-  context: RecognitionContext;
-  finalize?: boolean;
+/** Abandons the current sign. Later captions carry this epoch. */
+model StreamResetRequest {
+  type: "reset";
+
+  @minValue(0)
+  epoch: int32;
 }
 
 union StreamRequest {
-  ping: StreamPingRequest,
+  frames: StreamFramesRequest,
   reset: StreamResetRequest,
-  recognize: StreamRecognizeRequest,
 }
 
-model StreamPongResponse extends StreamEnvelope {
-  type: "pong";
+/** The first message on a stream. The model accepts frames from here on. */
+model StreamReadyMessage {
+  type: "ready";
 }
 
-model StreamResetResponse extends StreamEnvelope {
-  type: "reset";
+/** What to show now. A null prediction clears the caption. */
+model StreamCaptionMessage {
+  type: "caption";
+
+  @minValue(0)
+  epoch: int32;
+
+  prediction?: Prediction | null;
+  committed: boolean;
+
+  /** Present when a model run produced this caption. */
+  trace?: RecognitionTrace | null;
 }
 
-model StreamResultResponse extends StreamEnvelope {
-  type: "result";
-  result: RecognizeOut;
-}
-
-model StreamErrorResponse extends StreamEnvelope {
+model StreamErrorMessage {
   type: "error";
   detail: string;
 }
 
-union StreamResponse {
-  pong: StreamPongResponse,
-  reset: StreamResetResponse,
-  result: StreamResultResponse,
-  error: StreamErrorResponse,
+union StreamMessage {
+  ready: StreamReadyMessage,
+  caption: StreamCaptionMessage,
+  error: StreamErrorMessage,
 }
 
 @jsonSchema("config.schema.json")
@@ -440,8 +357,4 @@ namespace Routes {
   @get
   @route("/health")
   op health(): HealthOut;
-
-  @post
-  @route("/recognize")
-  op recognize(@body body: RecognizeIn): RecognizeOut;
 }

@@ -1,13 +1,8 @@
 import type { Source } from "@/types/capture";
-import type {
-  DecodeTrace,
-  FinalizeTrace,
-  Frame,
-  PredictTrace,
-} from "@/types/inference";
+import type { Frame, Trace } from "@/types/inference";
 import type { FrameMetrics, HandFrame, HandSide } from "@/types/landmarks";
 
-export type DevTrace = DecodeTrace | FinalizeTrace | PredictTrace;
+export type DevTrace = Trace & { at: string };
 
 export type DevFrameTrace = {
   index: number;
@@ -48,7 +43,7 @@ export type DevState = {
   pushPose: (at: number, metrics: FrameMetrics) => void;
   pushPresentedFrames: (frames: number, at: number) => void;
   resetRates: () => void;
-  pushTrace: (trace: DevTrace) => void;
+  pushTrace: (trace: Trace) => void;
   pushFrameTrace: (trace: Omit<DevFrameTrace, "atMs" | "index">) => void;
   record: (label: string) => void;
   stop: () => void;

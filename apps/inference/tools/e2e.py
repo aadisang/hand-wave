@@ -12,7 +12,12 @@ from typing import Any
 
 import aiohttp
 
-from inference.schemas import RecognizeOut
+from inference.generated.tunings import DECODE, STREAM
+from inference.schemas import StreamCaptionMessage
+
+PROTOCOL = "handwave.v2"
+# The first decode of a sign runs at this frame.
+FIRST = STREAM.min + 1
 
 
 def check(condition: bool, message: str) -> None:
@@ -20,8 +25,12 @@ def check(condition: bool, message: str) -> None:
         raise AssertionError(message)
 
 
-def context(frames: int) -> dict[str, int | float]:
-    return {"idle_frames": 0, "missing_frames": 0, "segment_frames": frames, "motion": 0.0}
+def still(count: int) -> list[list[float]]:
+    return [[0.0] * 162] * count
+
+
+def moving(count: int) -> list[list[float]]:
+    return [[index * 0.01] * 162 for index in range(count)]
 
 
 async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None:
@@ -29,7 +38,6 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
     checks = report["checks"]
     transcript = report["transcript"]
     ws_url = url.replace("https://", "wss://").replace("http://", "ws://") + "/v1/stream"
-    frames = [[0.0] * 162 for _ in range(24)]
 
     def passed(name: str) -> None:
         checks.append({"name": name, "status": "passed"})
@@ -49,121 +57,119 @@ async def exercise(url: str, deployment_id: str, report: dict[str, Any]) -> None
             check(exc.status == 403, "Unexpected handshake rejection")
         else:
             await unexpected.close()
-            raise AssertionError("Accepted a WebSocket without handwave.v1")
+            raise AssertionError(f"Accepted a WebSocket without {PROTOCOL}")
         passed("invalid WebSocket handshake rejected")
 
-        sequence = 0
-
-        async def exchange(
-            ws: aiohttp.ClientWebSocketResponse, name: str, payload: dict[str, Any], expected: str
+        async def receive(
+            ws: aiohttp.ClientWebSocketResponse, name: str, expected: str
         ) -> dict[str, Any]:
-            nonlocal sequence
-            sequence += 1
-            payload = {"protocol": 1, **payload, "sequence": sequence}
-            entry: dict[str, Any] = {"check": name, "request": payload}
-            transcript.append(entry)
             started = time.monotonic()
-            await ws.send_json(payload)
             async with asyncio.timeout(60):
-                result = await ws.receive_json()
-            entry.update(response=result, elapsed_seconds=round(time.monotonic() - started, 3))
-            check(
-                result.get("type") == expected
-                and result.get("sequence") == sequence
-                and result.get("protocol") == 1,
-                f"{name}: invalid response envelope",
+                message = await ws.receive_json()
+            transcript.append(
+                {
+                    "check": name,
+                    "response": message,
+                    "elapsed_seconds": round(time.monotonic() - started, 3),
+                }
             )
-            if expected == "result":
-                RecognizeOut.model_validate(result["result"])
+            check(message.get("type") == expected, f"{name}: expected a {expected} message")
+            if expected == "caption":
+                StreamCaptionMessage.model_validate(message)
             if expected == "error":
-                check(bool(result.get("detail")), f"{name}: missing error detail")
-            return result
+                check(bool(message.get("detail")), f"{name}: missing error detail")
+            return message
 
-        async def recognize(
-            ws: aiohttp.ClientWebSocketResponse, name: str, count: int, buffered: int
-        ) -> dict[str, Any]:
-            response = await exchange(
-                ws,
-                name,
-                {"type": "recognize", "frames": frames[:count], "context": context(buffered)},
-                "result",
-            )
-            trace = response["result"]["trace"]
+        async def send(
+            ws: aiohttp.ClientWebSocketResponse, name: str, payload: dict[str, Any]
+        ) -> None:
+            transcript.append({"check": name, "request": payload})
+            await ws.send_json(payload)
+
+        async def decode(
+            ws: aiohttp.ClientWebSocketResponse,
+            name: str,
+            frames: list[list[float]],
+            buffered: int,
+            epoch: int = 0,
+        ) -> None:
+            await send(ws, name, {"type": "frames", "frames": frames})
+            caption = await receive(ws, name, "caption")
+            trace = caption["trace"]
             check(trace.get("prediction") is not None, f"{name}: model did not run")
             check(
                 trace.get("decode", {}).get("buffered_frames") == buffered,
                 f"{name}: wrong stream window",
             )
+            check(caption["epoch"] == epoch, f"{name}: wrong epoch")
             passed(name)
-            return response
 
-        async with client.ws_connect(ws_url, protocols=["handwave.v1"]) as ws:
-            check(ws.protocol == "handwave.v1", "Wrong negotiated protocol")
-            await exchange(ws, "ping", {"type": "ping"}, "pong")
+        async def rejected(
+            ws: aiohttp.ClientWebSocketResponse, name: str, payload: dict[str, Any]
+        ) -> None:
+            await send(ws, name, payload)
+            await receive(ws, name, "error")
+            passed(name)
+
+        async with client.ws_connect(ws_url, protocols=[PROTOCOL]) as ws:
+            check(ws.protocol == PROTOCOL, "Wrong negotiated protocol")
+            await receive(ws, "ready", "ready")
             passed("versioned stream handshake")
-            await recognize(ws, "actual checkpoint inference", 24, 24)
-            await recognize(ws, "frame deltas accumulate", 8, 32)
-            await exchange(ws, "missing context", {"type": "recognize", "frames": frames}, "error")
-            await exchange(
-                ws,
-                "bad feature width",
-                {"type": "recognize", "frames": [[0.0]], "context": context(33)},
-                "error",
-            )
-            for kind in ("ping", "reset", "recognize"):
-                await exchange(
-                    ws,
-                    f"wrong protocol {kind}",
-                    {"type": kind, "protocol": 2, "context": context(32)},
-                    "error",
-                )
-            await recognize(ws, "invalid input leaves stream usable and unchanged", 8, 40)
-            async with client.ws_connect(ws_url, protocols=["handwave.v1"]) as other:
-                await recognize(other, "concurrent client has independent frame state", 8, 8)
-            await recognize(ws, "other client does not alter first client state", 8, 48)
-            await exchange(
+            await decode(ws, "actual checkpoint inference", still(FIRST), FIRST)
+            await decode(ws, "frames accumulate", still(STREAM.stride), FIRST + STREAM.stride)
+            await rejected(ws, "bad feature width", {"type": "frames", "frames": [[0.0]]})
+            await rejected(ws, "unknown message", {"type": "recognize", "frames": still(1)})
+            await rejected(ws, "missing epoch", {"type": "reset"})
+            await rejected(
                 ws,
                 "oversized frame batch",
-                {
-                    "type": "recognize",
-                    "frames": [frames[0]] * 193,
-                    "context": context(241),
-                },
-                "error",
+                {"type": "frames", "frames": still(DECODE.window + 1)},
             )
-            await recognize(ws, "oversized batch does not alter the window", 8, 56)
-            bounded = await exchange(
+            await decode(
                 ws,
-                "rolling window remains bounded",
-                {"type": "recognize", "frames": [frames[0]] * 192, "context": context(248)},
-                "result",
+                "invalid input leaves stream usable and unchanged",
+                still(STREAM.stride),
+                FIRST + 2 * STREAM.stride,
             )
+            async with client.ws_connect(ws_url, protocols=[PROTOCOL]) as other:
+                await receive(other, "second client ready", "ready")
+                await decode(
+                    other, "concurrent client has independent frame state", still(FIRST), FIRST
+                )
+            await decode(
+                ws,
+                "other client does not alter first client state",
+                still(STREAM.stride),
+                FIRST + 3 * STREAM.stride,
+            )
+            # One message is one burst: its decode starts at the first frame that is due.
+            await send(ws, "fill the window", {"type": "frames", "frames": still(DECODE.window)})
+            await receive(ws, "fill the window", "caption")
+            await decode(ws, "rolling window remains bounded", still(STREAM.stride), DECODE.window)
+
+            await send(ws, "reset", {"type": "reset", "epoch": 7})
+            await send(
+                ws,
+                "sign then no hand",
+                {"type": "frames", "frames": [*moving(FIRST), *[None] * (STREAM.lost + 1)]},
+            )
+            caption = await receive(ws, "reset starts a fresh sign", "caption")
             check(
-                bounded["result"]["trace"]["decode"]["buffered_frames"] == 192,
-                "Stream retained frames beyond its window bound",
+                caption["epoch"] == 7 and caption["trace"]["decode"]["buffered_frames"] == FIRST,
+                "Reset kept the previous sign",
             )
-            passed("rolling window remains bounded")
-            finalized = await exchange(
-                ws,
-                "finalize",
-                {"type": "recognize", "finalize": True, "context": context(248)},
-                "result",
-            )
-            check(
-                finalized["result"]["trace"].get("finalize") is not None,
-                "Missing finalization trace",
-            )
-            await recognize(ws, "finalize clears the previous segment", 8, 8)
-            await exchange(ws, "reset", {"type": "reset"}, "reset")
-            await exchange(
-                ws,
-                "reset leaves no buffered frames",
-                {"type": "recognize", "context": context(0)},
-                "error",
-            )
-            await recognize(ws, "reset permits a fresh segment", 8, 8)
-        async with client.ws_connect(ws_url, protocols=["handwave.v1"]) as ws:
-            await recognize(ws, "disconnect and reconnect start a fresh session", 8, 8)
+            passed("reset starts a fresh sign")
+            final = await receive(ws, "service ends the sign", "caption")
+            finalize = final["trace"].get("finalize")
+            check(finalize is not None, "The service did not finalize a sign whose hand left")
+            check(finalize["endpoint_reason"] == "landmark-lost", "Wrong endpoint reason")
+            check(finalize["segment_frames"] == FIRST, "Wrong segment length")
+            passed("service ends the sign")
+            # After a sign ends, the next one starts at the first frame that moves.
+            await decode(ws, "the next sign has no old frames", moving(FIRST + 1), FIRST, epoch=7)
+        async with client.ws_connect(ws_url, protocols=[PROTOCOL]) as ws:
+            await receive(ws, "reconnect ready", "ready")
+            await decode(ws, "disconnect and reconnect start a fresh session", still(FIRST), FIRST)
 
 
 def run(args: argparse.Namespace) -> int:

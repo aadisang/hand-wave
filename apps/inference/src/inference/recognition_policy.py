@@ -2,13 +2,8 @@ import re
 from collections.abc import Sequence
 
 from inference.generated.tunings import SmoothTunings
-from inference.schemas import (
-    Prediction,
-    RecognitionCount,
-    RecognitionScored,
-    RecognitionSource,
-    RecognitionState,
-)
+from inference.schemas import Prediction
+from inference.state import RecognitionCount, RecognitionScored, RecognitionSource, RecognitionState
 from inference.text_normalizer import edit_distance, is_uncorrected_oov
 
 

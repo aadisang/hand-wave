@@ -4,22 +4,16 @@ from __future__ import annotations
 
 import asyncio
 from pathlib import Path
-from typing import Any, Literal, TypeVar
+from typing import Literal
 
 import aiohttp
 
 from inference.endpoints import BackendManifest, HttpsOrigin, origin_text
-from inference.generated.schemas import (
-    HealthOut,
-    StreamEnvelope,
-    StreamPongResponse,
-    StreamResetResponse,
-    StreamResponse,
-    StreamResultResponse,
-)
+from inference.generated.schemas import HealthOut, StreamCaptionMessage, StreamMessage
+from inference.generated.tunings import STREAM
+from inference.streaming import SUBPROTOCOL
 
 ROOT = Path(__file__).resolve().parents[3]
-Reply = TypeVar("Reply", bound=StreamEnvelope)
 
 
 def write_endpoint(url: HttpsOrigin, configuration: Literal["Debug", "Release"]) -> Path:
@@ -51,38 +45,29 @@ async def verify_backend(backend: BackendManifest) -> None:
         if health != HealthOut(ok=True, deployment_id=backend.deployment_id):
             raise RuntimeError("The endpoint does not belong to this backend build")
         async with client.ws_connect(
-            f"wss://{backend.url.host}/v1/stream", protocols=["handwave.v1"]
+            f"wss://{backend.url.host}/v1/stream", protocols=[SUBPROTOCOL]
         ) as socket:
-            if socket.protocol != "handwave.v1":
-                raise RuntimeError("Inference service did not negotiate handwave.v1")
-            sequence = 0
+            if socket.protocol != SUBPROTOCOL:
+                raise RuntimeError(f"Inference service did not negotiate {SUBPROTOCOL}")
 
-            async def exchange(reply: type[Reply], request: str, **fields: Any) -> Reply:
-                nonlocal sequence
-                sequence += 1
-                await socket.send_json(
-                    {"type": request, "sequence": sequence, "protocol": 1, **fields}
-                )
-                response = StreamResponse.model_validate(await socket.receive_json()).root
-                if not isinstance(response, reply) or response.sequence != sequence:
-                    raise RuntimeError(f"Inference {request} failed: {response}")
-                return response
+            async def caption() -> StreamCaptionMessage:
+                message = StreamMessage.model_validate(await socket.receive_json()).root
+                if not isinstance(message, StreamCaptionMessage):
+                    raise RuntimeError(f"Inference stream failed: {message}")
+                return message
 
-            context = {"idle_frames": 0, "missing_frames": 0, "segment_frames": 24, "motion": 0.0}
-            await exchange(StreamPongResponse, "ping")
-            frames = [[0.0] * 162 for _ in range(24)]
-            result = await exchange(
-                StreamResultResponse, "recognize", frames=frames, context=context, finalize=False
+            # A moving hand that then leaves: the service decodes it and ends it.
+            sign = [[index * 0.01] * 162 for index in range(STREAM.min + 1)]
+            StreamMessage.model_validate(await socket.receive_json())
+            await socket.send_json(
+                {"type": "frames", "frames": [*sign, *[None] * (STREAM.lost + 1)]}
             )
-            trace = result.result.trace
-            if not trace.prediction or not trace.decode or trace.decode.buffered_frames != 24:
+            trace = (await caption()).trace
+            if not trace or not trace.prediction or not trace.decode:
                 raise RuntimeError("Inference smoke test did not execute the model")
-            result = await exchange(
-                StreamResultResponse, "recognize", context=context, finalize=True
-            )
-            if result.result.trace.finalize is None:
+            trace = (await caption()).trace
+            if not trace or trace.finalize is None:
                 raise RuntimeError("Inference finalize did not execute the decoder")
-            await exchange(StreamResetResponse, "reset")
 
 
 def write_manifest(path: Path, backend: BackendManifest) -> None:

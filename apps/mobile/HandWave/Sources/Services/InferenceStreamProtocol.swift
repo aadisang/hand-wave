@@ -1,42 +1,35 @@
 import Foundation
 
-enum StreamResponsePayload: Sendable {
-  case pong(InferenceStreamPongResponse)
-  case reset(InferenceStreamResetResponse)
-  case result(InferenceStreamResultResponse)
-  case error(InferenceStreamErrorResponse)
-
-  var sequence: Int {
-    switch self {
-    case .pong(let response): response.sequence
-    case .reset(let response): response.sequence
-    case .result(let response): response.sequence
-    case .error(let response): response.sequence
-    }
-  }
+/// The stream's wire format. The generated models cannot express a tagged
+/// union or a frame list with gaps, so these three are written by hand.
+enum StreamMessage: Sendable {
+  case ready
+  case caption(InferenceStreamCaptionMessage)
+  case error(String)
 
   static func decode(from data: Data) throws -> Self {
     let decoder = JSONDecoder()
-    let header = try decoder.decode(StreamResponseHeader.self, from: data)
-    switch header.type {
-    case InferenceStreamPongResponse.InferenceType.pong.rawValue:
-      return .pong(try decoder.decode(InferenceStreamPongResponse.self, from: data))
-    case InferenceStreamResetResponse.InferenceType.reset.rawValue:
-      return .reset(try decoder.decode(InferenceStreamResetResponse.self, from: data))
-    case InferenceStreamResultResponse.InferenceType.result.rawValue:
-      return .result(try decoder.decode(InferenceStreamResultResponse.self, from: data))
-    case InferenceStreamErrorResponse.InferenceType.error.rawValue:
-      return .error(try decoder.decode(InferenceStreamErrorResponse.self, from: data))
-    default:
-      throw StreamProtocolError.unknownType(header.type)
+    switch try decoder.decode(Header.self, from: data).type {
+    case "ready": return .ready
+    case "caption":
+      return .caption(try decoder.decode(InferenceStreamCaptionMessage.self, from: data))
+    case "error":
+      return .error(try decoder.decode(InferenceStreamErrorMessage.self, from: data).detail)
+    case let type: throw UnknownType(type: type)
     }
+  }
+
+  private struct Header: Decodable {
+    let type: String
+  }
+
+  private struct UnknownType: Error {
+    let type: String
   }
 }
 
-private struct StreamResponseHeader: Decodable {
-  let type: String
-}
-
-private enum StreamProtocolError: Error {
-  case unknownType(String)
+/// One entry for each tick of the fixed frame rate. Nil means no hand in view.
+struct StreamFrames: Encodable, Sendable {
+  let type = "frames"
+  let frames: [InferenceLandmarkFrameItem?]
 }

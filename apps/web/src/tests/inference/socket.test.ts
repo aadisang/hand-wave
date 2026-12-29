@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { connect } from "@/lib/inference/socket";
-import type { Frame, RecognizeIn } from "@/types/inference";
+import type { Frame } from "@/types/inference";
 
 describe("inference WebSocket client", () => {
   afterEach(() => {
@@ -10,85 +10,73 @@ describe("inference WebSocket client", () => {
 
   test("an old connection failure cannot close its replacement", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = connect();
-
-    const first = client.warm().catch((error: unknown) => error);
+    const client = connect(vi.fn(), vi.fn());
     const firstSocket = await fakeSocket(0);
     client.close();
 
-    const replacement = connect();
-    const second = replacement.warm();
+    const status = vi.fn();
+    const replacement = connect(status, vi.fn());
     const secondSocket = await fakeSocket(1);
     expect(secondSocket).not.toBe(firstSocket);
     secondSocket.open();
-    await Promise.resolve();
-    const ping = JSON.parse(secondSocket.sent.at(-1) ?? "null") as {
-      sequence: number;
-    };
-    secondSocket.receive({
-      type: "pong",
-      protocol: 1,
-      sequence: ping.sequence,
-    });
+    secondSocket.receive({ type: "ready" });
 
-    await expect(second).resolves.toBeUndefined();
-    await expect(first).resolves.toBeInstanceOf(Error);
+    expect(status).toHaveBeenLastCalledWith("ready");
     expect(secondSocket.readyState).toBe(FakeWebSocket.OPEN);
     replacement.close();
   });
 
   test("reconnects the same PartySocket after a network close", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = connect();
-
-    const firstConnection = client.warm();
+    const status = vi.fn();
+    const client = connect(status, vi.fn());
     const firstSocket = await fakeSocket(0);
     firstSocket.open();
-    await Promise.resolve();
-    respondToPing(firstSocket);
-    await firstConnection;
+    firstSocket.receive({ type: "ready" });
 
     firstSocket.drop();
+    expect(status).toHaveBeenLastCalledWith("connecting");
     const secondSocket = await fakeSocket(1);
     secondSocket.open();
-    await Promise.resolve();
-    const reconnected = client.warm();
-    await Promise.resolve();
-    respondToPing(secondSocket);
+    secondSocket.receive({ type: "ready" });
 
-    await expect(reconnected).resolves.toBeUndefined();
+    expect(status).toHaveBeenLastCalledWith("ready");
     expect(FakeWebSocket.instances).toHaveLength(2);
     client.close();
   });
 
-  test("resets server state before a full-window cursor resync", async () => {
+  test("sends a sign made while the server warms once it is ready", async () => {
     vi.stubGlobal("WebSocket", FakeWebSocket);
-    const client = connect();
-    const firstFrames = [frame(0), frame(1)];
+    const client = connect(vi.fn(), vi.fn());
+    client.send(frame(0));
+    client.send(null);
 
-    const first = client.recognize(recognizePayload(firstFrames));
     const socket = await fakeSocket(0);
     socket.open();
-    await Promise.resolve();
-    respondToPing(socket);
-    await respondToRecognition(socket);
-    await first;
+    expect(socket.sent).toHaveLength(0);
+    socket.receive({ type: "ready" });
 
-    const secondFrames = [frame(2), frame(3)];
-    const second = client.recognize(recognizePayload(secondFrames));
-    await vi.waitFor(() => {
-      expect(lastRequest(socket).type).toBe("reset");
-    });
-    const reset = lastRequest(socket);
-    socket.receive({ type: "reset", protocol: 1, sequence: reset.sequence });
-    await respondToRecognition(socket);
-    await second;
+    expect(requests(socket)).toEqual([
+      { type: "reset", epoch: 0 },
+      { type: "frames", frames: [frame(0), null] },
+    ]);
+    client.close();
+  });
 
-    const recognizeRequests = socket.sent
-      .map((message) => JSON.parse(message) as Record<string, unknown>)
-      .filter((request) => request.type === "recognize");
-    expect(recognizeRequests).toHaveLength(2);
-    expect(recognizeRequests[1]?.frames).toHaveLength(2);
+  test("drops a caption that a reset abandoned", async () => {
+    vi.stubGlobal("WebSocket", FakeWebSocket);
+    const caption = vi.fn();
+    const client = connect(vi.fn(), caption);
+    const socket = await fakeSocket(0);
+    socket.open();
+    socket.receive({ type: "ready" });
+
+    client.reset();
+    socket.receive({ type: "caption", epoch: 0, committed: false });
+    expect(caption).not.toHaveBeenCalled();
+
+    socket.receive({ type: "caption", epoch: 1, committed: false });
+    expect(caption).toHaveBeenCalledOnce();
     client.close();
   });
 });
@@ -144,55 +132,8 @@ async function fakeSocket(index: number) {
   return FakeWebSocket.instances[index];
 }
 
-function respondToPing(socket: FakeWebSocket) {
-  const request = lastRequest(socket);
-  socket.receive({
-    type: "pong",
-    protocol: 1,
-    sequence: request.sequence,
-  });
-}
-
-async function respondToRecognition(socket: FakeWebSocket) {
-  await vi.waitFor(() => {
-    expect(lastRequest(socket).type).toBe("recognize");
-  });
-  const request = lastRequest(socket);
-  socket.receive({
-    type: "result",
-    protocol: 1,
-    sequence: request.sequence,
-    result: {
-      state: {
-        selected_text: "",
-        selected_streak: 0,
-        display_misses: 0,
-        counts: [],
-      },
-      display_prediction: null,
-      committed: false,
-      trace: {},
-    },
-  });
-}
-
-function lastRequest(socket: FakeWebSocket) {
-  return JSON.parse(socket.sent.at(-1) ?? "null") as {
-    sequence: number;
-    type: string;
-  };
-}
-
-function recognizePayload(frames: Frame[]): RecognizeIn {
-  return {
-    frames,
-    context: {
-      idle_frames: 0,
-      missing_frames: 0,
-      segment_frames: frames.length,
-      motion: 0,
-    },
-  };
+function requests(socket: FakeWebSocket) {
+  return socket.sent.map((message) => JSON.parse(message) as unknown);
 }
 
 function frame(value: number): Frame {

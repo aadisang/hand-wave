@@ -186,8 +186,7 @@ function observeSession(page: Page) {
     socket.on("framereceived", ({ payload }) => {
       const reply = JSON.parse(payload.toString());
       evidence.replies.push(reply);
-      if (reply.type === "pong" && reply.protocol === 1)
-        evidence.handshakes += 1;
+      if (reply.type === "ready") evidence.handshakes += 1;
     });
     socket.on("close", () => {
       evidence.closedSockets += 1;
@@ -229,7 +228,7 @@ async function expectCameraReady(
       (video) =>
         (
           (video as HTMLVideoElement).srcObject as MediaStream
-        ).getVideoTracks()[0].label,
+        ).getVideoTracks()[0]?.label ?? "",
     );
   expect(cameraLabel).not.toBe("");
   await expect(

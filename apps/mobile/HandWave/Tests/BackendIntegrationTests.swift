@@ -46,52 +46,67 @@ final class BackendIntegrationTests: XCTestCase {
       "The endpoint runs a different backend revision.")
 
     let client = InferClient()
-    addTeardownBlock { await client.resetStream() }
-    try await client.warmConnection()
-    steps.append(["step": "warmup", "result": "connected"])
+    let captions = Captions()
+    addTeardownBlock { await client.close() }
 
-    func recognize(
-      _ range: Range<Int>, state: InferenceRecognitionState?, name: String, finalize: Bool = false
-    ) async throws -> InferenceRecognizeOut {
-      let frames = range.map { index in
-        LandmarkFrame(
-          landmarks: (0..<54).map { _ in LandmarkPoint(x: 0.5, y: 0.5, z: 0) },
-          timestampMs: index * 42
-        )
+    /// A hand that moves for `count` frames and then leaves the view.
+    func sign(_ count: Int) -> StreamFrames {
+      let moving = (0..<count).map { index in
+        [Double](repeating: Double(index) * 0.01, count: 162)
       }
-      let context = InferenceRecognitionContext(
-        idleFrames: finalize ? 18 : 0, missingFrames: 0, segmentFrames: range.count,
-        motion: finalize ? 0 : 0.1, endpointReason: finalize ? .idle : nil
-      )
-      let result = try await client.recognize(
-        frames: frames, state: state, context: context, finalize: finalize)
-      steps.append([
-        "step": name,
-        "frames": frames.map {
-          ["timestamp_ms": $0.timestampMs, "features": $0.inferenceFeatures] as [String: Any]
-        },
-        "context": try JSONSerialization.jsonObject(with: JSONEncoder().encode(context)),
-        "response": try JSONSerialization.jsonObject(with: JSONEncoder().encode(result)),
-      ])
-      return result
+      return StreamFrames(frames: moving + Array(repeating: nil, count: InferCfg.Stream.lost + 1))
     }
 
-    let first = try await recognize(0..<24, state: nil, name: "first_window")
-    XCTAssertEqual(first.trace.decode?.bufferedFrames, 24)
-    let overlap = try await recognize(
-      12..<36, state: first.state, name: "overlap_sends_only_new_frames")
-    XCTAssertEqual(overlap.trace.decode?.bufferedFrames, 36)
-    let resync = try await recognize(
-      48..<72, state: overlap.state, name: "lost_cursor_resets_buffer")
-    XCTAssertEqual(resync.trace.decode?.bufferedFrames, 24)
-    let final = try await recognize(48..<72, state: resync.state, name: "finalize", finalize: true)
-    XCTAssertEqual(final.trace.finalize?.endpointReason, .idle)
-    XCTAssertEqual(final.trace.finalize?.segmentFrames, 24)
-    let next = try await recognize(72..<96, state: nil, name: "next_phrase_has_no_old_frames")
-    XCTAssertEqual(next.trace.decode?.bufferedFrames, 24)
-    await client.resetStream()
-    try await client.warmConnection()
-    let reconnected = try await recognize(0..<24, state: nil, name: "reconnect_starts_new_stream")
-    XCTAssertEqual(reconnected.trace.decode?.bufferedFrames, 24)
+    func exchange(_ name: String, epoch: Int) async throws {
+      try await client.open(
+        onCaption: { await captions.add($0) },
+        onFailure: { await captions.fail($0) }
+      )
+      try await client.send(InferenceStreamResetRequest(type: .reset, epoch: epoch))
+      // The first decode of a sign runs one frame after the minimum length.
+      let frames = InferCfg.Stream.min + 1
+      try await client.send(sign(frames))
+
+      let decoded = try await captions.next()
+      XCTAssertEqual(decoded.epoch, epoch)
+      XCTAssertNotNil(decoded.trace?.prediction, "\(name): the model did not run")
+      XCTAssertEqual(decoded.trace?.decode?.bufferedFrames, frames)
+      let final = try await captions.next()
+      XCTAssertEqual(final.trace?.finalize?.endpointReason, .landmarkLost)
+      XCTAssertEqual(final.trace?.finalize?.segmentFrames, frames)
+      steps.append([
+        "step": name,
+        "responses": try [decoded, final].map {
+          try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
+        },
+      ])
+    }
+
+    try await exchange("service_segments_a_sign", epoch: 3)
+    try await exchange("reconnect_starts_new_stream", epoch: 4)
+  }
+}
+
+/// Captions in arrival order, for a test that reads them one at a time.
+private actor Captions {
+  private var received: [InferenceStreamCaptionMessage] = []
+  private var failure: InferenceFailure?
+
+  func add(_ caption: InferenceStreamCaptionMessage) {
+    received.append(caption)
+  }
+
+  func fail(_ failure: InferenceFailure) {
+    self.failure = failure
+  }
+
+  func next() async throws -> InferenceStreamCaptionMessage {
+    let deadline = ContinuousClock.now + .seconds(60)
+    while received.isEmpty {
+      if let failure { throw failure }
+      guard ContinuousClock.now < deadline else { throw InferenceFailure.timedOut }
+      try await Task.sleep(for: .milliseconds(20))
+    }
+    return received.removeFirst()
   }
 }

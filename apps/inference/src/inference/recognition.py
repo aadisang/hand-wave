@@ -30,11 +30,13 @@ from inference.schemas import (
     FinalizeTrace,
     Prediction,
     PredictOut,
+    RecognitionTrace,
+)
+from inference.state import (
     RecognitionContext,
     RecognitionScored,
     RecognitionSource,
     RecognitionState,
-    RecognitionTrace,
     RecognizeIn,
     RecognizeOut,
 )
