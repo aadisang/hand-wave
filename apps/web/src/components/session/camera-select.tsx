@@ -1,97 +1,71 @@
+import { Select } from "@base-ui/react/select";
 import { useMediaDevices } from "@reactuses/core";
-import { memo } from "react";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "@/components/ui/tooltip";
-import { ToolbarSeparator } from "@/components/ui/toolbar";
+import { ChevronsUpDownIcon } from "lucide-react";
+import { SelectContent } from "@/components/ui/select-content";
+import { SelectItem } from "@/components/ui/select-item";
+import { Tooltip } from "@/components/ui/tooltip";
 
 type Props = {
   cameraId: string | null;
-  onOpenChange?: (open: boolean) => void;
-  setCameraId: (cameraId: string | null) => void;
+  onOpenChange: (open: boolean) => void;
+  onPick: (cameraId: string | null) => void;
 };
 
-const cleanLabel = (label: string) =>
-  label.replace(/\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i, "").trim();
+const width = { width: "clamp(7rem, 24vw, 10rem)" };
+const usbId = /\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i;
+const suffix = /\s+(?:virtual\s+camera|web\s+camera|webcam|camera)$/i;
+const brief = (label: string) => label.replace(suffix, "") || label;
 
-const labelFor = (device: Pick<MediaDeviceInfo, "label">, index: number) =>
-  cleanLabel(device.label) || `Camera ${index + 1}`;
-
-const triggerLabelFor = (label: string) =>
-  label.replace(/\s+(?:virtual\s+camera|web\s+camera|webcam|camera)$/i, "") ||
-  label;
-
-const triggerWidth = "clamp(7rem, 24vw, 10rem)";
-export const CameraSelect = memo(function CameraSelect({
-  cameraId,
-  onOpenChange,
-  setCameraId,
-}: Props) {
+export function CameraSelect({ cameraId, onOpenChange, onPick }: Props) {
   const [{ devices }] = useMediaDevices();
-  const cameras = devices.filter((device) => device.kind === "videoinput");
-  const selectedIndex = cameras.findIndex((d) => d.deviceId === cameraId);
-  const selectedLabel =
-    selectedIndex === -1
-      ? "Select camera"
-      : labelFor(cameras[selectedIndex], selectedIndex);
+  const cameras = devices
+    .filter((device) => device.kind === "videoinput")
+    .map(({ deviceId, label }, index) => ({
+      id: deviceId,
+      label: label.replace(usbId, "").trim() || `Camera ${index + 1}`,
+    }));
+  const selected = cameras.find((camera) => camera.id === cameraId)?.label;
 
-  if (cameras.length < 2) {
+  if (cameras.length < 2)
     return (
-      <>
-        <ToolbarSeparator orientation="vertical" />
-        <div
-          aria-disabled="true"
-          className="inline-flex min-h-8 shrink-0 items-center justify-between truncate rounded-lg border border-input bg-overlay px-2.5 text-sm text-muted-foreground shadow-xs/5"
-          style={{ width: triggerWidth }}
-        >
-          {cameras[0] ? triggerLabelFor(labelFor(cameras[0], 0)) : "Camera"}
-        </div>
-      </>
+      <div
+        aria-disabled="true"
+        className="inline-flex min-h-8 shrink-0 items-center justify-between truncate rounded-lg border border-input bg-overlay px-2.5 text-sm text-muted-foreground shadow-xs/5"
+        style={width}
+      >
+        {cameras[0] ? brief(cameras[0].label) : "Camera"}
+      </div>
     );
-  }
 
   return (
-    <>
-      <ToolbarSeparator orientation="vertical" />
-      <Select
-        onOpenChange={onOpenChange}
-        onValueChange={setCameraId}
-        value={cameraId}
-      >
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <SelectTrigger
-                className="min-w-0 border-input bg-overlay"
-                size="sm"
-                style={{ width: triggerWidth }}
-              />
-            }
+    <Select.Root
+      onOpenChange={onOpenChange}
+      onValueChange={onPick}
+      value={cameraId}
+    >
+      <Tooltip label={selected ?? "Select camera"}>
+        <Select.Trigger
+          className="inline-flex min-h-8 min-w-0 select-none items-center justify-between gap-1.5 rounded-lg border border-input bg-overlay px-2.5 text-left text-sm text-foreground shadow-xs/5 outline-none transition-[background-color,border-color,color,box-shadow] duration-150 ease-[var(--ease-out)] focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/24 motion-reduce:transition-none"
+          style={width}
+        >
+          <Select.Value
+            className="flex-1 truncate data-placeholder:text-muted-foreground"
+            placeholder="Select camera"
           >
-            <SelectValue placeholder="Select camera">
-              {(value) => {
-                if (typeof value !== "string") return null;
-                const index = cameras.findIndex((d) => d.deviceId === value);
-                if (index === -1) return null;
-                return triggerLabelFor(labelFor(cameras[index], index));
-              }}
-            </SelectValue>
-          </TooltipTrigger>
-          <TooltipPopup>{selectedLabel}</TooltipPopup>
-        </Tooltip>
-        <SelectContent>
-          {cameras.map((device, index) => (
-            <SelectItem key={device.deviceId} value={device.deviceId}>
-              {labelFor(device, index)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-    </>
+            {selected ? brief(selected) : "Select camera"}
+          </Select.Value>
+          <Select.Icon>
+            <ChevronsUpDownIcon className="-me-1 size-4 opacity-80" />
+          </Select.Icon>
+        </Select.Trigger>
+      </Tooltip>
+      <SelectContent>
+        {cameras.map((camera) => (
+          <SelectItem key={camera.id} value={camera.id}>
+            {camera.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select.Root>
   );
-});
+}

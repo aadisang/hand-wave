@@ -1,28 +1,18 @@
-import type { HandFrame } from "@/types/landmarks";
+import type { PoseLandmarks } from "@/types/landmarks";
 
-type PoseLandmarks = HandFrame["poseLandmarks"];
-
-type RecentPose = {
-  update: (detected: PoseLandmarks, timestamp: number) => PoseLandmarks;
-  reset: () => void;
-};
-
-export function createRecentPose(reuseMs: number): RecentPose {
+export function createRecentPose(reuseMs: number) {
   let pose: PoseLandmarks = [];
-  let poseAt = 0;
+  let at = 0;
 
   return {
-    update(detected, timestamp) {
-      if (detected.length > 0) {
-        pose = detected;
-        poseAt = timestamp;
-      }
-      if (pose.length > 0 && timestamp - poseAt > reuseMs) pose = [];
+    update(detected: PoseLandmarks, timestamp: number) {
+      if (detected.length) [pose, at] = [detected, timestamp];
+      else if (timestamp - at > reuseMs) pose = [];
       return pose;
     },
     reset() {
       pose = [];
-      poseAt = 0;
+      at = 0;
     },
   };
 }

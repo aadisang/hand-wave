@@ -38,6 +38,7 @@ tasks:
       - "/packages/contract/src/**/*"
       - "/pnpm-lock.yaml"
       - "src/**/*"
+      - "scripts/vision-assets.ts"
       - "vite.config.ts"
       - "tsconfig.json"
       - "package.json"

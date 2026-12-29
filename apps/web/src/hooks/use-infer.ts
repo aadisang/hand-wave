@@ -1,42 +1,34 @@
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
-import { createStreamCtrl } from "@/lib/inference/stream";
-import {
-  getInferenceConnectionStatus,
-  subscribeInferenceConnection,
-} from "@/lib/inference/connection";
-import type { Frame, StreamCtrl } from "@/types/inference";
+import { useEffect, useRef } from "react";
+import { createStream } from "@/lib/inference/stream";
+import { useConnection } from "@/stores/connection";
+import { useRecorder } from "@/stores/recorder";
+import { show } from "@/stores/prediction";
+import type { Frame, Stream, StreamSink } from "@/types/inference";
 
-export function useInfer(live: boolean, boundary: number) {
-  const ctrlRef = useRef<StreamCtrl | null>(null);
-  const connectionStatus = useSyncExternalStore(
-    subscribeInferenceConnection,
-    getInferenceConnectionStatus,
-    getInferenceConnectionStatus,
-  );
+const sink: StreamSink = {
+  status: (connection) => useConnection.setState(connection, true),
+  show,
+  record: (trace) => useRecorder.getState().pushTrace(trace),
+};
+
+export function useInfer(live: boolean) {
+  const ref = useRef<Stream | null>(null);
 
   useEffect(() => {
     if (!live) return;
-
-    const ctrl = createStreamCtrl();
-    ctrlRef.current = ctrl;
-    void ctrl.start();
-
+    const stream = (ref.current = createStream(sink));
+    // Each recording edge starts a new recognition segment.
+    const unsubscribe = useRecorder.subscribe(
+      (recorder, old) => recorder.boundary !== old.boundary && stream.reset(),
+    );
     return () => {
-      ctrlRef.current = null;
-      ctrl.dispose();
+      ref.current = null;
+      unsubscribe();
+      stream.dispose();
+      // A stream that ends closes the open recording.
+      useRecorder.getState().stop();
     };
   }, [live]);
 
-  useEffect(() => {
-    ctrlRef.current?.reset();
-  }, [boundary]);
-
-  const accept = useCallback((frame: Frame | null) => {
-    ctrlRef.current?.accept(frame);
-  }, []);
-
-  return {
-    accept,
-    status: live ? connectionStatus : "idle",
-  };
+  return (frame: Frame | null) => ref.current?.accept(frame);
 }

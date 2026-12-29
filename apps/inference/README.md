@@ -1,5 +1,11 @@
 # Hand Wave Inference
 
-FastAPI service for cloud sign recognition from client-side landmarks, using `wss://<host>/v1/stream` with the `handwave.v1` protocol.
+The service uses landmarks from the apps to recognize signs. The apps connect to `wss://<host>/v1/stream` with the `handwave.v2` protocol.
 
-Use the [root development and test commands](../../README.MD); launchers supply the validated deployment and model settings, while recognition tuning lives in `packages/contract/config.json`.
+Follow the [setup procedure](../../README.MD#setup). Use `pnpm dev` to start the service. To change the recognition settings, edit `packages/contract/config.json`.
+
+To test recognition with real signing, record signs in the dev panel of the web app and export them. Then replay the file through the service:
+
+```sh
+uv run --frozen python -m tools.replay <export.json> --url <service URL>
+```

@@ -3,13 +3,13 @@ from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 
 from inference.ctc import DecodedText
-from inference.schemas import LandmarkFrame, Prediction, PredictOut, Span
+from inference.schemas import Frame, Prediction, PredictOut, Span
 from inference.settings import AssetSettings
 from inference.text_normalizer import normalize_prediction_text
 
 
 class ModelBackend:
-    async def predict_frames(self, frames: Sequence[LandmarkFrame]) -> PredictOut:
+    async def predict_frames(self, frames: Sequence[Frame]) -> PredictOut:
         raise NotImplementedError
 
 
@@ -26,7 +26,7 @@ class CheckpointBackend(ModelBackend):
             thread_name_prefix="handwave-inference",
         )
 
-    async def predict_frames(self, frames: Sequence[LandmarkFrame]) -> PredictOut:
+    async def predict_frames(self, frames: Sequence[Frame]) -> PredictOut:
         frame_batch = list(frames)
         loop = asyncio.get_running_loop()
         decoded = await loop.run_in_executor(

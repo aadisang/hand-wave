@@ -97,9 +97,61 @@ test("camera reaches the real backend, runs both detectors, and restarts cleanly
   }
 });
 
+test("switching cameras during startup keeps the second camera", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const media = navigator.mediaDevices;
+    const open = media.getUserMedia.bind(media);
+    media.getUserMedia = async (constraints) => {
+      media.getUserMedia = open;
+      const stream = await open(constraints);
+      await new Promise<void>((resolve) => {
+        window.addEventListener("release-camera", () => resolve(), {
+          once: true,
+        });
+        document.body.dataset.cameraWaiting = "true";
+      });
+      return stream;
+    };
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start camera", exact: true }).click();
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-camera-waiting",
+    "true",
+  );
+  const second = await page.evaluate(
+    async () =>
+      (await navigator.mediaDevices.enumerateDevices()).filter(
+        (device) => device.kind === "videoinput",
+      )[1]?.deviceId,
+  );
+  expect(second).toBeTruthy();
+  await page.getByRole("combobox").click();
+  await page.getByRole("option").nth(1).click();
+  await page.evaluate(() => window.dispatchEvent(new Event("release-camera")));
+  await expect
+    .poll(() =>
+      page.getByLabel("Camera preview").evaluate((video) => {
+        if (
+          !(video instanceof HTMLVideoElement) ||
+          !(video.srcObject instanceof MediaStream)
+        )
+          return;
+        return video.srcObject.getVideoTracks()[0]?.getSettings().deviceId;
+      }),
+    )
+    .toBe(second);
+  expect(
+    await page.evaluate(() => localStorage.getItem("hand-wave:camera")),
+  ).toContain(second);
+});
+
 test("camera permission denial gives an error and can be retried", async ({
   page,
   context,
+  baseURL,
 }, testInfo) => {
   const evidence = observeSession(page);
   try {
@@ -109,7 +161,7 @@ test("camera permission denial gives an error and can be retried", async ({
       browserContextId: targetInfo.browserContextId,
       permission: { name: "camera" },
       setting: "denied",
-      origin: "http://localhost:3000",
+      origin: baseURL,
     });
     await page.goto("/");
     await page
@@ -125,7 +177,7 @@ test("camera permission denial gives an error and can be retried", async ({
       browserContextId: targetInfo.browserContextId,
       permission: { name: "camera" },
       setting: "granted",
-      origin: "http://localhost:3000",
+      origin: baseURL,
     });
     await page
       .getByRole("button", { name: "Start camera", exact: true })
@@ -170,7 +222,7 @@ function observeSession(page: Page) {
     // expected local 404; fail on all application errors.
     if (
       message.location().url ===
-      "http://localhost:3000/_vercel/insights/script.js"
+      `${new URL(page.url()).origin}/_vercel/insights/script.js`
     )
       return;
     if (
@@ -186,8 +238,7 @@ function observeSession(page: Page) {
     socket.on("framereceived", ({ payload }) => {
       const reply = JSON.parse(payload.toString());
       evidence.replies.push(reply);
-      if (reply.type === "pong" && reply.protocol === 1)
-        evidence.handshakes += 1;
+      if (reply.type === "ready") evidence.handshakes += 1;
     });
     socket.on("close", () => {
       evidence.closedSockets += 1;
@@ -229,7 +280,7 @@ async function expectCameraReady(
       (video) =>
         (
           (video as HTMLVideoElement).srcObject as MediaStream
-        ).getVideoTracks()[0].label,
+        ).getVideoTracks()[0]?.label ?? "",
     );
   expect(cameraLabel).not.toBe("");
   await expect(

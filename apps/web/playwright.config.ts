@@ -10,6 +10,9 @@ if (!backendURL || !deploymentId) {
 }
 
 const artifactRoot = process.env.HANDWAVE_E2E_OUTPUT ?? ".";
+// The local backend allows a separate test origin while Vite runs on 3000.
+const port = new URL(backendURL).hostname === "127.0.0.1" ? "3001" : "3000";
+const baseURL = `http://localhost:${port}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
@@ -41,12 +44,12 @@ export default defineConfig({
   ],
   use: {
     ...devices["Desktop Chrome"],
-    baseURL: "http://localhost:3000",
+    baseURL,
     permissions: ["camera"],
     channel: "chromium",
     launchOptions: {
       args: [
-        "--use-fake-device-for-media-stream",
+        "--use-fake-device-for-media-stream=device-count=2",
         "--use-gl=angle",
         "--use-angle=swiftshader",
         "--enable-unsafe-swiftshader",
@@ -58,9 +61,9 @@ export default defineConfig({
   },
   webServer: {
     command: "pnpm exec vite build && node .output/server/index.mjs",
-    url: "http://localhost:3000",
+    url: baseURL,
     reuseExistingServer: false,
     timeout: 90_000,
-    env: { VITE_INFERENCE_URL: backendURL, PORT: "3000" },
+    env: { VITE_INFERENCE_URL: backendURL, PORT: port },
   },
 });

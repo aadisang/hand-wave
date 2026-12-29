@@ -4,7 +4,7 @@ import time
 
 from inference.ctc import DecodedAlternative, DecodedText
 from inference.model import CheckpointBackend
-from inference.schemas import LandmarkFrame
+from inference.schemas import Frame
 from inference.settings import get_asset_settings
 
 
@@ -16,7 +16,7 @@ class BlockingRuntime:
         self.release = threading.Event()
         self.lock = threading.Lock()
 
-    def predict(self, _frames: list[LandmarkFrame]) -> DecodedText:
+    def predict(self, _frames: list[Frame]) -> DecodedText:
         with self.lock:
             self.active += 1
             self.max_active = max(self.max_active, self.active)
@@ -34,7 +34,7 @@ def test_cancelled_prediction_never_overlaps_the_next_runtime_call(monkeypatch) 
     runtime = BlockingRuntime()
     monkeypatch.setattr("inference.runtime.HandwaveRuntime", lambda _assets: runtime)
     backend = CheckpointBackend(get_asset_settings())
-    frame = LandmarkFrame(root=[0.0] * 162)
+    frame = [0.0] * 162
 
     async def run() -> None:
         first = asyncio.create_task(backend.predict_frames([frame]))

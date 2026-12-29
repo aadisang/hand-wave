@@ -24,7 +24,6 @@ enum RecognitionEvent: Equatable, Sendable {
 }
 
 struct RecognitionOutput: Sendable {
-  let event: RecognitionEvent?
   let overlay: LandmarkOverlayFrame
   let hasLandmarks: Bool
   let needsPose: Bool

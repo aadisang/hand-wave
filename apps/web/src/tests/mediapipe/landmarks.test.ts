@@ -1,19 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
-import {
-  createActiveHandSelector,
-  toFrame,
-  toModelInput,
-} from "@/lib/mediapipe/landmarks";
+import { createHandSelector, toInput } from "@/lib/mediapipe/landmarks";
 import type { HandFrame } from "@/types/landmarks";
 
-describe("toFrame", () => {
+describe("toInput", () => {
   it("rejects poses whose upper-body anchors are out of frame", () => {
     const outOfFramePose = pose();
     outOfFramePose[11] = point(2, 2);
 
     expect(
-      toFrame(
+      toInput(
         handFrame({
           rightHandLandmarks: [landmarks(21, point(0.5, 0.5))],
           leftHandLandmarks: [],
@@ -22,9 +18,7 @@ describe("toFrame", () => {
       ),
     ).toBeNull();
   });
-});
 
-describe("toModelInput", () => {
   it("packs left hands in canonical model space but draws the source hand", () => {
     const rawLeft = landmarks(21, point(0.2, 0.5, 0.1));
     const frame = handFrame({
@@ -33,7 +27,7 @@ describe("toModelInput", () => {
       poseLandmarks: [pose()],
     });
 
-    const input = toModelInput(frame);
+    const input = toInput(frame);
 
     expect(input?.features).toHaveLength((21 + 33) * 3);
     expect(input?.features[0]).toBeCloseTo(0.8);
@@ -43,9 +37,9 @@ describe("toModelInput", () => {
   });
 });
 
-describe("createActiveHandSelector", () => {
+describe("createHandSelector", () => {
   it("switches when the other hand is the one moving", () => {
-    const selector = createActiveHandSelector();
+    const selector = createHandSelector();
 
     selector.select(
       handFrame({
@@ -74,7 +68,7 @@ describe("createActiveHandSelector", () => {
   });
 
   it("keeps one hand after that hand starts the phrase", () => {
-    const selector = createActiveHandSelector();
+    const selector = createHandSelector();
 
     selector.select(
       handFrame({

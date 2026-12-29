@@ -1,6 +1,9 @@
 # Hand Wave Web
 
-TanStack Start client for browser camera capture and real-time sign recognition.
+The web app uses the camera or a shared screen to recognize signs.
 
-After [repository setup](../../README.MD#setup), run `pnpm dev` to start the isolated backend and web app at `http://localhost:3000`.
-Run `pnpm test --web-only` for real-service browser checks and saved traces, video, and screenshots.
+1. Complete the [setup procedure](../../README.MD#setup).
+2. Run `pnpm dev` from the root directory.
+3. Open `http://localhost:3000` in a browser that supports WebAssembly SIMD.
+
+Run `pnpm test --web-only` to test the web app and the service.

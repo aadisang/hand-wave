@@ -1,8 +1,8 @@
 /// <reference types="vite/client" />
 
-import { createRootRoute } from "@tanstack/react-router";
+import { createRootRoute, Outlet } from "@tanstack/react-router";
 import { NotFound } from "@/components/app/not-found";
-import { RootComponent, RootDocument } from "@/components/app/root-route";
+import { Shell } from "@/components/app/shell";
 import { appJsonLd, homeUrl, site } from "@/config/site";
 import appCss from "./globals.css?url";
 
@@ -33,16 +33,6 @@ export const Route = createRootRoute({
       { rel: "alternate icon", href: "/favicon.ico" },
       { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
       { rel: "manifest", href: "/site.webmanifest" },
-      {
-        rel: "preconnect",
-        href: "https://storage.googleapis.com",
-        crossOrigin: "anonymous",
-      },
-      {
-        rel: "preconnect",
-        href: "https://cdn.jsdelivr.net",
-        crossOrigin: "anonymous",
-      },
     ],
     scripts: [
       {
@@ -51,7 +41,7 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  component: RootComponent,
+  component: Outlet,
   notFoundComponent: NotFound,
-  shellComponent: RootDocument,
+  shellComponent: Shell,
 });

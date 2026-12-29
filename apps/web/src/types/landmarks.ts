@@ -1,43 +1,53 @@
-import type { NormalizedLandmark } from "@mediapipe/tasks-vision";
+import type {
+  FilesetResolver,
+  NormalizedLandmark,
+} from "@mediapipe/tasks-vision";
+import type { Frame } from "./inference";
 
 export type HandSide = "Left" | "Right";
+export type Hands = Partial<Record<HandSide, NormalizedLandmark[]>>;
 
 export type HandFrame = {
   rightHandLandmarks: NormalizedLandmark[][];
   leftHandLandmarks: NormalizedLandmark[][];
   poseLandmarks: NormalizedLandmark[][];
 };
+export type PoseLandmarks = HandFrame["poseLandmarks"];
+
+export type ModelInput = { features: Frame; frame: HandFrame };
+export type ActiveHandSelector = {
+  select: (frame: HandFrame) => HandSide | null;
+};
 
 export type FrameMetrics = {
   detectorRoundTripMs: number;
   inferenceMs: number;
 };
-
 export type FrameSink = (frame: HandFrame, metrics: FrameMetrics) => void;
 
 export type DetectionRequest = {
   image: ImageBitmap;
   timestamp: number;
 };
-
-export type HandDetectionResult = {
+export type HandResult = {
   frame: Pick<HandFrame, "leftHandLandmarks" | "rightHandLandmarks">;
-  inferenceMs: number;
 };
+export type PoseResult = { poseLandmarks: PoseLandmarks };
 
-export type PoseDetectionResult = {
-  poseLandmarks: HandFrame["poseLandmarks"];
-  inferenceMs: number;
-};
-
-export type HandDetectorApi = {
-  warm: () => Promise<void>;
+export type DetectorApi<R> = {
+  warm: (model: Uint8Array) => Promise<void>;
+  detect: (request: DetectionRequest) => Promise<R & { inferenceMs: number }>;
   reset: () => void;
-  detect: (request: DetectionRequest) => Promise<HandDetectionResult>;
 };
+export type HandDetectorApi = DetectorApi<HandResult>;
+export type PoseDetectorApi = DetectorApi<PoseResult>;
 
-export type PoseDetectorApi = {
-  warm: () => Promise<void>;
+// The model-specific part of a detector worker.
+export type Tracker<T, R> = {
+  create: (
+    files: Awaited<ReturnType<typeof FilesetResolver.forVisionTasks>>,
+    model: ReadableStreamDefaultReader,
+  ) => Promise<T>;
+  detect: (tracker: T, image: ImageBitmap, timestamp: number) => R;
   reset: () => void;
-  detect: (request: DetectionRequest) => Promise<PoseDetectionResult>;
 };

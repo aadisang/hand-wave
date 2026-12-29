@@ -20,7 +20,7 @@ struct LandmarkFrame: Equatable, Sendable {
     self.timestampMs = timestampMs
   }
 
-  var inferenceFeatures: InferenceLandmarkFrameItem {
+  var inferenceFeatures: InferenceLandmarkFrame {
     landmarks.flatMap { [$0.x, $0.y, $0.z ?? 0] }
   }
 }

@@ -1,29 +1,21 @@
+import asyncio
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import ValidationError
 
 from inference.dependencies import get_backend
 from inference.model import ModelBackend
-from inference.recognition import recognize as recognize_payload
 from inference.schemas import (
     HealthOut,
     PredictIn,
     PredictOut,
-    RecognizeIn,
-    RecognizeOut,
+    StreamErrorMessage,
+    StreamReadyMessage,
+    StreamRequest,
+    StreamResetRequest,
 )
 from inference.settings import ServerSettings, get_settings
-from inference.streaming import (
-    PROTOCOL_VERSION,
-    SUBPROTOCOL,
-    ErrorResponse,
-    PongResponse,
-    RecognitionStream,
-    ResetResponse,
-    ResultResponse,
-    parse_stream_request,
-)
+from inference.streaming import SUBPROTOCOL, Message, RecognitionStream
 
 router = APIRouter(prefix="/v1", tags=["predictions"])
 
@@ -34,7 +26,7 @@ async def predict(
     backend: Annotated[ModelBackend, Depends(get_backend)],
 ) -> PredictOut:
     try:
-        return await backend.predict_frames(payload.frames)
+        return await backend.predict_frames([frame.root for frame in payload.frames])
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
@@ -42,17 +34,6 @@ async def predict(
 @router.get("/health", response_model=HealthOut)
 async def health(settings: Annotated[ServerSettings, Depends(get_settings)]) -> HealthOut:
     return HealthOut(ok=True, deployment_id=settings.deployment_id)
-
-
-@router.post("/recognize", response_model=RecognizeOut)
-async def recognize(
-    payload: RecognizeIn,
-    backend: Annotated[ModelBackend, Depends(get_backend)],
-) -> RecognizeOut:
-    try:
-        return await recognize_payload(payload, backend)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.websocket("/stream")
@@ -67,41 +48,48 @@ async def stream(websocket: WebSocket) -> None:
         return
 
     await websocket.accept(subprotocol=SUBPROTOCOL)
-    session = RecognitionStream(backend)
-    try:
+    # Captions come from decode tasks, so one writer keeps them in order.
+    outbox: asyncio.Queue[Message] = asyncio.Queue(maxsize=16)
+    overflow = asyncio.Event()
+
+    def enqueue(message: Message) -> None:
+        try:
+            outbox.put_nowait(message)
+        except asyncio.QueueFull:
+            overflow.set()
+
+    session = RecognitionStream(backend, enqueue)
+
+    async def write() -> None:
         while True:
-            sequence = 0
+            await websocket.send_json((await outbox.get()).model_dump(mode="json"))
+
+    async def read() -> None:
+        while not overflow.is_set():
             try:
-                payload = await websocket.receive_json()
-                if isinstance(payload, dict) and isinstance(payload.get("sequence"), int):
-                    sequence = payload["sequence"]
-                request = parse_stream_request(payload)
-                sequence = request.sequence
-                if request.type == "ping":
-                    response = PongResponse(
-                        sequence=request.sequence,
-                        protocol=PROTOCOL_VERSION,
-                    )
-                elif request.type == "reset":
-                    session.reset()
-                    response = ResetResponse(
-                        sequence=request.sequence,
-                        protocol=PROTOCOL_VERSION,
-                    )
-                else:
-                    result = await session.recognize(request)
-                    response = ResultResponse(
-                        sequence=request.sequence,
-                        protocol=PROTOCOL_VERSION,
-                        result=result,
-                    )
-                await websocket.send_json(response.model_dump(mode="json"))
-            except (ValidationError, ValueError) as exc:
-                response = ErrorResponse(
-                    sequence=sequence,
-                    protocol=PROTOCOL_VERSION,
-                    detail=str(exc),
+                request = StreamRequest.model_validate(await websocket.receive_json()).root
+            except ValueError as exc:
+                await outbox.put(
+                    StreamErrorMessage.model_validate({"type": "error", "detail": str(exc)})
                 )
-                await websocket.send_json(response.model_dump(mode="json"))
+                continue
+            if isinstance(request, StreamResetRequest):
+                session.reset(request.epoch)
+            else:
+                await session.feed(request.frame.root if request.frame else None)
+
+    enqueue(StreamReadyMessage.model_validate({"type": "ready"}))
+    tasks = [asyncio.create_task(op) for op in (read(), write(), overflow.wait())]
+    try:
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            task.result()
     except WebSocketDisconnect:
-        session.reset()
+        pass
+    finally:
+        session.close()
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+    if overflow.is_set():
+        await websocket.close(code=1013, reason="Client is not reading captions")
