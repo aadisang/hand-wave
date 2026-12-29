@@ -8,3 +8,13 @@
 - Make architectural decisions for the long term. Do not accept a stopgap that only works for now and is meant to be replaced later.
 - Prefer E2E tests with repeatable evidence; keep isolated tests only for concrete bugs E2E misses.
 - Never write unit tests after implementation; list failure modes and write any required isolated tests first.
+
+## Commands
+
+- **Develop:** `pnpm dev`
+- **Check (format, lint, types, E2E):** `pnpm check`
+- **Fix format and lint:** `pnpm fix`
+- **Types:** `pnpm typecheck`
+- **E2E, web only:** `pnpm test --web-only`
+- **E2E, iOS only:** `pnpm test --native-only`
+- **Web unit tests:** `moon run web:testIsolated`
