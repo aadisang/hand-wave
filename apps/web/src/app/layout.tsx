@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import type { ReactNode } from "react";
+import { PageAnalytics } from "@/analytics/page-analytics";
 import { site } from "@/config/site";
-import { NavigationAnalytics } from "@/analytics/navigation";
 import "./globals.css";
 
 const satoshi = localFont({
@@ -33,9 +33,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to main content
         </a>
         {children}
-        {process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN && (
-          <NavigationAnalytics />
-        )}
+        {process.env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN && <PageAnalytics />}
       </body>
     </html>
   );

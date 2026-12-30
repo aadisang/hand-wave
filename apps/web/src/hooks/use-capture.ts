@@ -1,7 +1,7 @@
 import { useEventListener, useUnmount } from "@reactuses/core";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { captureAnalytics } from "@/analytics/capture";
+import { createCaptureTracker } from "@/analytics/capture";
 import { track } from "@/analytics/track";
 import { explain } from "@/lib/capture";
 import { source as options } from "@/queries/capture";
@@ -9,7 +9,7 @@ import { useCamera } from "@/stores/camera";
 import type { Capture, Source } from "@/types/capture";
 
 export function useCapture(): Capture {
-  const [analytics] = useState(captureAnalytics);
+  const [tracker] = useState(createCaptureTracker);
   const cameraId = useCamera((camera) => camera.cameraId);
   const {
     mutate,
@@ -20,19 +20,19 @@ export function useCapture(): Capture {
   } = useMutation(options);
   const request = variables?.source ?? null;
   const source = error ? null : request;
+  const starting = isPending && source !== null;
   const release = () => mutate({ source: null, cameraId: null });
-  function start(source: Source) {
-    track({ event: "capture_requested", source });
-    // Per-call callbacks run only for the latest mutation.
+  function openStream(source: Source) {
+    // Only the last request can change the selected camera.
     mutate(
       { source, cameraId: useCamera.getState().cameraId },
       {
         onSuccess(stream) {
-          analytics.started(source);
+          tracker.started(source);
           const cameraId = stream?.getVideoTracks()[0]?.getSettings().deviceId;
           if (source === "camera" && cameraId) useCamera.setState({ cameraId });
         },
-        onError: (error) => analytics.failed(source, error),
+        onError: (error) => tracker.failed(source, error),
       },
     );
   }
@@ -40,14 +40,14 @@ export function useCapture(): Capture {
   useEventListener(
     "ended",
     () => {
-      analytics.end("track_ended");
+      tracker.end("track_ended");
       release();
     },
     stream?.getVideoTracks()[0],
   );
-  useEventListener("pagehide", () => analytics.end("page_exit"));
+  useEventListener("pagehide", () => tracker.end("page_exit"));
   useUnmount(() => {
-    analytics.end("page_exit");
+    tracker.end("page_exit");
     release();
   });
 
@@ -56,18 +56,20 @@ export function useCapture(): Capture {
     stream,
     cameraId,
     error: error && request && explain(request, error),
-    starting: isPending && source !== null,
-    start,
+    starting,
+    start(source) {
+      track({ event: "capture_requested", source });
+      openStream(source);
+    },
     stop() {
-      if (isPending) track({ event: "capture_cancelled" });
-      analytics.end("user");
+      if (starting) track({ event: "capture_cancelled" });
+      tracker.end("user");
       release();
     },
     pick(cameraId: string | null) {
-      track({ event: "camera_switch_requested" });
-      analytics.end("switch");
+      tracker.end("switch");
       useCamera.setState({ cameraId });
-      start("camera");
+      openStream("camera");
     },
   };
 }

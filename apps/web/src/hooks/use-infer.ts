@@ -26,11 +26,9 @@ export function useInfer(live: boolean) {
     return () => {
       ref.current = null;
       unsubscribe();
-      // A stream that ends closes the open recording.
-      useRecorder.getState().stop();
-      // A deliberate socket close is not a connection interruption.
       stopObserving();
       stream.dispose();
+      useRecorder.getState().stop();
     };
   }, [live]);
 

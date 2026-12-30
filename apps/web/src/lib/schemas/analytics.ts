@@ -1,15 +1,17 @@
-import * as z from "zod";
+import * as z from "zod/mini";
 
 const source = z.enum(["camera", "screen"]);
+const pagePath = z.enum(["/", "/privacy", "/404"]);
 
-// This schema runs only on the server. Client calls use its inferred type.
-const event = z.discriminatedUnion("event", [
+// The server checks each event. The client imports only the type.
+const eventSchema = z.discriminatedUnion("event", [
   z.strictObject({
     event: z.literal("$pageview"),
-    $pathname: z.enum(["/", "/privacy", "/404"]),
+    $pathname: pagePath,
   }),
   z.strictObject({
     event: z.literal("web_vital"),
+    $pathname: pagePath,
     metric: z.enum(["CLS", "FCP", "INP", "LCP", "TTFB"]),
     rating: z.enum(["good", "needs-improvement", "poor"]),
   }),
@@ -29,7 +31,7 @@ const event = z.discriminatedUnion("event", [
     duration: z.enum(["under_10s", "under_1m", "under_5m", "5m_plus"]),
   }),
   z.strictObject({
-    event: z.enum(["model_ready", "model_failed"]),
+    event: z.literal("model_failed"),
     model: z.enum(["hand", "pose"]),
   }),
   z.strictObject({
@@ -46,24 +48,21 @@ const event = z.discriminatedUnion("event", [
   }),
   z.strictObject({
     event: z.enum([
-      "camera_switch_requested",
       "capture_cancelled",
       "tracking_retried",
-      "warmup_ready",
-      "warmup_failed",
       "recognition_connected",
       "recognition_interrupted",
       "recognition_failed",
-      "recognition_recovered",
-      "first_caption",
+      "first_partial_caption",
       "first_committed_caption",
       "recording_started",
-      "recording_advanced",
-      "recording_stopped",
       "export_requested",
     ]),
   }),
 ]);
 
-export type AnalyticsEvent = z.infer<typeof event>;
-export const payload = z.strictObject({ id: z.uuidv4(), data: event });
+export type AnalyticsEvent = z.infer<typeof eventSchema>;
+export const eventRequest = z.strictObject({
+  id: z.uuidv4(),
+  data: eventSchema,
+});
