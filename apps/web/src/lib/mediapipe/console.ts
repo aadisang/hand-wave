@@ -1,4 +1,6 @@
 const muted = [
+  "Created TensorFlow Lite XNNPACK delegate for CPU.",
+  "Feedback manager requires a model with a single signature inference. Disabling support for feedback tensors.",
   "gl_context.cc:407] GL version:",
   "gl_context.cc:1118] OpenGL error checking is disabled",
   "Graph successfully started running.",
