@@ -1,6 +1,4 @@
-import { m, useReducedMotion } from "motion/react";
 import { useState, type ReactNode } from "react";
-import { duration, easeOut, fade, rise } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -9,22 +7,20 @@ type Props = {
   children: ReactNode;
 };
 
-const lift = rise(12);
-const glide = { duration: duration.toolbar, ease: easeOut };
-const quick = { duration: 0.16, ease: easeOut };
-
 export function Dock({ pinned, children }: Props) {
-  const still = useReducedMotion();
   const [hover, setHover] = useState(false);
   const [focus, setFocus] = useState(false);
   const visible = pinned || hover || focus;
 
   return (
     <div className="pointer-events-none absolute right-0 bottom-4 left-0 z-20 flex justify-center px-3 sm:bottom-5">
-      <m.div
-        animate={visible ? "shown" : "hidden"}
-        className={cn(visible && "pointer-events-auto")}
-        initial={false}
+      <div
+        className={cn(
+          "transition-[opacity,translate] duration-240 ease-[var(--ease-out)] motion-reduce:duration-160",
+          visible
+            ? "pointer-events-auto"
+            : "opacity-0 motion-safe:translate-y-3",
+        )}
         onBlur={(event) =>
           setFocus(event.currentTarget.contains(event.relatedTarget))
         }
@@ -32,11 +28,9 @@ export function Dock({ pinned, children }: Props) {
         onFocus={(event) => setFocus(event.target.matches(":focus-visible"))}
         onPointerEnter={() => setHover(true)}
         onPointerLeave={() => setHover(false)}
-        transition={still ? quick : glide}
-        variants={still ? fade : lift}
       >
         {children}
-      </m.div>
+      </div>
     </div>
   );
 }

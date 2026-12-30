@@ -12,6 +12,7 @@ import {
   Star,
   Video,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { track } from "@/analytics/track";
 import { Button } from "@/components/ui/button";
@@ -24,20 +25,30 @@ import { site } from "@/config/site";
 import { useDev } from "@/stores/dev";
 import { useDraw } from "@/stores/draw";
 import type { Capture } from "@/types/capture";
-import { CameraSelect } from "./camera-select";
 import { Dock } from "./dock";
+
+const CameraSelect = dynamic(() =>
+  import("./camera-select").then((module) => module.CameraSelect),
+);
 
 type Props = {
   capture: Capture;
   full: boolean;
   onFull: () => void;
+  onPrepare: () => void;
   /** Recent stage activity. */
   revealed: boolean;
 };
 
 const hotkey = { ignoreInputs: true, preventDefault: true, requireReset: true };
 
-export function Controls({ capture, full, onFull, revealed }: Props) {
+export function Controls({
+  capture,
+  full,
+  onFull,
+  onPrepare,
+  revealed,
+}: Props) {
   const { source, stream, starting, cameraId, start, stop, pick } = capture;
   const dev = useDev((s) => s.enabled);
   const toggleDev = () => {
@@ -62,7 +73,11 @@ export function Controls({ capture, full, onFull, revealed }: Props) {
           aria-label="Stream controls"
           className="min-h-control-center w-fit max-w-toolbar-inset flex-nowrap items-center justify-center gap-1 px-1.5 py-1"
         >
-          <BaseToolbar.Group className="flex shrink-0 items-center justify-center gap-1">
+          <BaseToolbar.Group
+            className="flex shrink-0 items-center justify-center gap-1"
+            onFocus={onPrepare}
+            onPointerEnter={onPrepare}
+          >
             {source ? (
               <IconButton
                 label="Stop sharing"

@@ -1,11 +1,14 @@
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { surfaceVariants } from "@/components/ui/surface-variants";
-import { duration, easeOut, fade, rise } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { usePrediction } from "@/stores/prediction";
 
-const float = rise(6);
-const transition = { duration: duration.overlay, ease: easeOut };
+const fade = { hidden: { opacity: 0 }, shown: { opacity: 1 } };
+const rise = {
+  hidden: { opacity: 0, transform: "translateY(6px)" },
+  shown: { opacity: 1, transform: "translateY(0)" },
+};
+const transition = { duration: 0.18, ease: [0.23, 1, 0.32, 1] } as const;
 
 export function Caption() {
   const prediction = usePrediction();
@@ -25,7 +28,7 @@ export function Caption() {
             exit="hidden"
             initial="hidden"
             transition={transition}
-            variants={still ? fade : float}
+            variants={still ? fade : rise}
           >
             {prediction.text}
           </m.p>

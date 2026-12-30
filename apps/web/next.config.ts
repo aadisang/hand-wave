@@ -1,13 +1,13 @@
 import type { NextConfig } from "next";
 import { modelsPath, wasmModule } from "./src/lib/mediapipe/assets.ts";
 
-function compressed(source: string, type: string) {
+function brotliHeaders(source: string, contentType: string) {
   return {
     source,
     headers: [
       { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
       { key: "Content-Encoding", value: "br" },
-      { key: "Content-Type", value: type },
+      { key: "Content-Type", value: contentType },
     ],
   };
 }
@@ -18,8 +18,8 @@ export default {
   experimental: { agentUpgrade: false },
   async headers() {
     return [
-      compressed(`${modelsPath}/:hash.task.br`, "application/octet-stream"),
-      compressed(`${wasmModule}.wasm.br`, "application/wasm"),
+      brotliHeaders(`${modelsPath}/:hash.task.br`, "application/octet-stream"),
+      brotliHeaders(`${wasmModule}.wasm.br`, "application/wasm"),
     ];
   },
 } satisfies NextConfig;
