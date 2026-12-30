@@ -12,10 +12,14 @@ function pagePath(path: string) {
 const reportWebVital: Parameters<typeof useReportWebVitals>[0] = ({
   name,
   rating,
+  navigationURL,
 }) => {
+  if (!navigationURL || (name !== "CLS" && name !== "INP" && name !== "LCP"))
+    return;
+  // A metric can arrive after the user opens another page.
   track({
     event: "web_vital",
-    $pathname: pagePath(location.pathname),
+    $pathname: pagePath(new URL(navigationURL).pathname),
     metric: name,
     rating,
   });

@@ -12,7 +12,7 @@ const eventSchema = z.discriminatedUnion("event", [
   z.strictObject({
     event: z.literal("web_vital"),
     $pathname: pagePath,
-    metric: z.enum(["CLS", "FCP", "INP", "LCP", "TTFB"]),
+    metric: z.enum(["CLS", "INP", "LCP"]),
     rating: z.enum(["good", "needs-improvement", "poor"]),
   }),
   z.strictObject({
