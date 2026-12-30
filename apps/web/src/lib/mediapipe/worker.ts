@@ -10,7 +10,7 @@ export function serve<T, R>({ create, detect, reset }: Tracker<T, R>) {
   const model = new TransformStream<Uint8Array, Uint8Array>();
   const ready = FilesetResolver.forVisionTasks(
     new URL(wasmPath, location.origin).href,
-    true,
+    false, // Turbopack uses importScripts to start classic workers.
   ).then((files) =>
     create(
       { ...files, wasmBinaryPath: `${files.wasmBinaryPath}.br` },

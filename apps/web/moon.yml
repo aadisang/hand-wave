@@ -5,7 +5,7 @@ language: "typescript"
 stack: "frontend"
 tags:
   - "react"
-  - "tanstack-start"
+  - "nextjs"
   - "mediapipe"
 
 project:
@@ -23,28 +23,32 @@ tasks:
       - "/packages/contract/src/**/*"
 
   dev:
-    command: "pnpm exec vite dev"
+    command: "pnpm dev"
     deps:
       - "contract:generate"
     preset: "server"
 
   build:
-    command: "pnpm exec vite build"
+    command: "pnpm build"
     deps:
       - "contract:generate"
     inputs:
-      - "$VITE_INFERENCE_URL"
+      - "$NEXT_PUBLIC_INFERENCE_URL"
+      - "$NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN"
+      - ".env*"
       - "/packages/contract/config.json"
       - "/packages/contract/src/**/*"
       - "/pnpm-lock.yaml"
       - "src/**/*"
       - "scripts/vision-assets.ts"
-      - "vite.config.ts"
+      - "next.config.ts"
+      - "postcss.config.mjs"
+      - "public/**/*"
       - "tsconfig.json"
       - "package.json"
       - "moon.yml"
     outputs:
-      - ".output"
+      - ".next"
 
   testIsolated:
     command: "pnpm exec vitest run"
@@ -61,12 +65,8 @@ tasks:
       - "package.json"
       - "moon.yml"
 
-  preview:
-    command: "pnpm exec vite preview"
-    preset: "server"
-
   start:
-    command: "node .output/server/index.mjs"
+    command: "pnpm start"
     env:
       PORT: "3000"
     deps:

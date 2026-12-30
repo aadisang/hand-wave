@@ -18,12 +18,11 @@
     "reportUnusedDisableDirectives": "warn"
   },
   "ignorePatterns": [
-    ".output/**",
-    ".tanstack/**",
+    ".next/**",
     ".vite-hooks/**",
     "dist/**",
     "node_modules/**",
-    "src/routeTree.gen.ts",
+    "next-env.d.ts",
     "src/lib/inference/generated/openapi.ts"
   ],
   "rules": {

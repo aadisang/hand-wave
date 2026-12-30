@@ -84,8 +84,7 @@ jobs:
 
       - name: Build the paired web app
         env:
-          NITRO_PRESET: vercel
-          VITE_INFERENCE_URL: ${{ steps.backend.outputs.url }}
+          NEXT_PUBLIC_INFERENCE_URL: ${{ steps.backend.outputs.url }}
         run: |
           pnpm dlx vercel@62.7.0 pull --yes --environment=production --token="$VERCEL_TOKEN"
           pnpm dlx vercel@62.7.0 build --prod --token="$VERCEL_TOKEN"

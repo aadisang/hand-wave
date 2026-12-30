@@ -1,4 +1,5 @@
 import { DownloadIcon } from "lucide-react";
+import { track } from "@/analytics/track";
 import { Button } from "@/components/ui/button";
 import { downloadTraces } from "@/lib/trace";
 import { useRecorder } from "@/stores/recorder";
@@ -14,6 +15,7 @@ export function Export() {
       onClick={() => {
         const { traces, recordings } = useRecorder.getState();
         downloadTraces(traces, recordings);
+        track({ event: "export_requested" });
       }}
       size="xs"
       variant="outline"

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { track } from "@/analytics/track";
 import { Button } from "@/components/ui/button";
 import { batchStatus, parseLabels } from "@/lib/batch";
 import { useRecorder } from "@/stores/recorder";
@@ -24,6 +25,7 @@ export function Recorder({ live }: Props) {
     if (upcoming === undefined) return stop();
     setIndex(at);
     record(upcoming);
+    if (!recording) track({ event: "recording_started" });
   };
 
   return (

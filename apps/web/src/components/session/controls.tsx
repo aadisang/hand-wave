@@ -12,7 +12,9 @@ import {
   Star,
   Video,
 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useState } from "react";
+import { track } from "@/analytics/track";
 import { Button } from "@/components/ui/button";
 import { ButtonLink } from "@/components/ui/button-link";
 import { Divider } from "@/components/ui/divider";
@@ -23,23 +25,36 @@ import { site } from "@/config/site";
 import { useDev } from "@/stores/dev";
 import { useDraw } from "@/stores/draw";
 import type { Capture } from "@/types/capture";
-import { CameraSelect } from "./camera-select";
 import { Dock } from "./dock";
+
+const CameraSelect = dynamic(() =>
+  import("./camera-select").then((module) => module.CameraSelect),
+);
 
 type Props = {
   capture: Capture;
   full: boolean;
   onFull: () => void;
+  onPrepare: () => void;
   /** Recent stage activity. */
   revealed: boolean;
 };
 
 const hotkey = { ignoreInputs: true, preventDefault: true, requireReset: true };
 
-export function Controls({ capture, full, onFull, revealed }: Props) {
+export function Controls({
+  capture,
+  full,
+  onFull,
+  onPrepare,
+  revealed,
+}: Props) {
   const { source, stream, starting, cameraId, start, stop, pick } = capture;
   const dev = useDev((s) => s.enabled);
-  const toggleDev = useDev((s) => s.toggle);
+  const toggleDev = () => {
+    useDev.getState().toggle();
+    track({ event: "dev_panel_toggled", enabled: useDev.getState().enabled });
+  };
   const { draw, toggle: toggleDraw } = useDraw();
   const [picking, setPicking] = useState(false);
 
@@ -58,7 +73,11 @@ export function Controls({ capture, full, onFull, revealed }: Props) {
           aria-label="Stream controls"
           className="min-h-control-center w-fit max-w-toolbar-inset flex-nowrap items-center justify-center gap-1 px-1.5 py-1"
         >
-          <BaseToolbar.Group className="flex shrink-0 items-center justify-center gap-1">
+          <BaseToolbar.Group
+            className="flex shrink-0 items-center justify-center gap-1"
+            onFocus={onPrepare}
+            onPointerEnter={onPrepare}
+          >
             {source ? (
               <IconButton
                 label="Stop sharing"
@@ -104,7 +123,10 @@ export function Controls({ capture, full, onFull, revealed }: Props) {
           <Divider />
           <IconButton
             label={draw ? "Hide landmarks" : "Show landmarks"}
-            onClick={toggleDraw}
+            onClick={() => {
+              toggleDraw();
+              track({ event: "landmarks_toggled", enabled: !draw });
+            }}
             pressed={draw}
           >
             {draw ? <Eye /> : <EyeOff />}
@@ -121,6 +143,9 @@ export function Controls({ capture, full, onFull, revealed }: Props) {
               aria-label="Star hand-wave on GitHub"
               className="max-sm:hidden"
               href={site.repo}
+              onClick={() =>
+                track({ event: "outbound_clicked", destination: "github" })
+              }
               rel="noreferrer"
               size="icon-sm"
               target="_blank"

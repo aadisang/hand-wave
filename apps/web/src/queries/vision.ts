@@ -1,18 +1,37 @@
 import { queryOptions } from "@tanstack/react-query";
+import { track } from "@/analytics/track";
 import { hand, pose } from "@/lib/mediapipe/assets";
 import { loadHand, loadPose } from "@/lib/mediapipe/load";
 import { setBytes } from "@/stores/progress";
-import type { Tracking, VisionResults } from "@/types/vision";
+import type {
+  OnBytes,
+  Tracking,
+  VisionModel,
+  VisionResults,
+} from "@/types/vision";
 
-// Keep warm workers across camera sessions. Only an explicit retry restarts a failed worker.
-const warm = {
-  enabled: !import.meta.env.SSR,
-  staleTime: Infinity,
-  gcTime: Infinity,
-  retry: false,
-  refetchOnWindowFocus: false,
-  networkMode: "always",
-} as const;
+// Reuse the workers when the camera restarts.
+function detectorQuery<T>(
+  model: VisionModel,
+  load: (onBytes: OnBytes) => Promise<T>,
+) {
+  return queryOptions({
+    queryKey: ["vision", model.name, model.sha256],
+    async queryFn() {
+      try {
+        return await load((bytes) => setBytes({ [model.name]: bytes }));
+      } catch (error) {
+        track({ event: "model_failed", model: model.name });
+        throw error;
+      }
+    },
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    networkMode: "always",
+  });
+}
 
 function combine([hands, poses]: VisionResults): Tracking {
   if (hands.isSuccess && poses.isSuccess) {
@@ -25,22 +44,17 @@ function combine([hands, poses]: VisionResults): Tracking {
   if (!failed.length) return { status: "pending" };
   return {
     status: "error",
-    retry: () => failed.forEach((result) => void result.refetch()),
+    retry: () => {
+      track({ event: "tracking_retried" });
+      failed.forEach((result) => void result.refetch());
+    },
   };
 }
 
 export const vision = {
   queries: [
-    queryOptions({
-      queryKey: ["vision", "hand", hand.sha256],
-      queryFn: () => loadHand((hand) => setBytes({ hand })),
-      ...warm,
-    }),
-    queryOptions({
-      queryKey: ["vision", "pose", pose.sha256],
-      queryFn: () => loadPose((pose) => setBytes({ pose })),
-      ...warm,
-    }),
+    detectorQuery(hand, loadHand),
+    detectorQuery(pose, loadPose),
   ] as const,
   combine,
 };

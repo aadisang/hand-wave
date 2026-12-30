@@ -121,9 +121,9 @@ def run(backend_only: bool) -> None:
             print("Xcode Debug is configured. Press Run; no IP settings are needed.", flush=True)
             if not backend_only:
                 web_process = subprocess.Popen(
-                    ["pnpm", "exec", "vite", "dev"],
+                    ["pnpm", "dev"],
                     cwd=ROOT / "apps/web",
-                    env={**os.environ, "VITE_INFERENCE_URL": url},
+                    env={**os.environ, "NEXT_PUBLIC_INFERENCE_URL": url},
                     start_new_session=True,
                 )
             while modal_process.poll() is None:
@@ -144,7 +144,7 @@ def run(backend_only: bool) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend-only", action="store_true", help="Configure Xcode without Vite")
+    parser.add_argument("--backend-only", action="store_true", help="Skip the web server")
     args = parser.parse_args()
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:

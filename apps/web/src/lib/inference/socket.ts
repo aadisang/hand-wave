@@ -1,8 +1,8 @@
 import { cfg } from "@hand-wave/contract";
 import { WebSocket as PartySocket } from "partysocket";
-import * as z from "zod";
 import { env } from "@/config/env";
 import { round } from "@/lib/inference/frames";
+import { streamMessage } from "@/lib/schemas/inference";
 import type {
   Caption,
   Connection,
@@ -14,18 +14,12 @@ import type {
 const retryCode = 4000;
 const openMs = 120_000;
 
-const schema: z.ZodType<Message> = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("ready") }),
-  z.object({ type: z.literal("error"), detail: z.string() }),
-  z.looseObject({ type: z.literal("caption") }).pipe(z.custom<Caption>()),
-]);
-
 /** A reconnecting socket that streams ticks out and captions back. */
 export function connect(
   status: (connection: Connection) => void,
   caption: (caption: Caption) => void,
 ) {
-  const url = new URL("/v1/stream", env.VITE_INFERENCE_URL);
+  const url = new URL("/v1/stream", env.NEXT_PUBLIC_INFERENCE_URL);
   url.protocol = url.protocol.replace("http", "ws");
   const socket = new PartySocket(url.href, ["handwave.v2"], {
     connectionTimeout: openMs,
@@ -68,7 +62,7 @@ export function connect(
   socket.addEventListener("close", () => drop("connecting"));
   socket.addEventListener("error", () => drop("error"));
   socket.addEventListener("message", ({ data }) => {
-    const message = schema.safeParse(JSON.parse(data));
+    const message = streamMessage.safeParse(JSON.parse(data));
     if (!message.success) {
       drop("error");
       return socket.reconnect(retryCode, "Invalid inference message");
