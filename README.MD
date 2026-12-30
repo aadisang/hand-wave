@@ -8,7 +8,7 @@ Hand Wave uses a Python service to recognize signs from the web and iOS apps.
 
 Install these tools:
 
-- Node.js 22.18 or later
+- Node.js 22 or later
 - pnpm 10.33 or later
 - Python 3.11 or 3.12
 - uv

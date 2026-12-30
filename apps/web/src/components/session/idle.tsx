@@ -18,7 +18,7 @@ export function Idle({ error }: Props) {
           {error ?? "No active stream"}
         </p>
         <p className="text-muted-foreground text-pretty text-sm">
-          Use the controls below to start camera or screen share
+          Start the camera or share your screen.
         </p>
       </div>
     </div>

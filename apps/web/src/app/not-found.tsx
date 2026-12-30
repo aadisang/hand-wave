@@ -12,10 +12,10 @@ export default function NotFound() {
         </p>
         <h1 className="font-semibold text-2xl">Page not found</h1>
         <p className="text-muted-foreground text-sm">
-          The page you're looking for doesn't exist or has been moved.
+          Check the address or go to the home page.
         </p>
         <ButtonLink className="mt-2" href="/" variant="outline">
-          Back to home
+          Go to the home page
         </ButtonLink>
       </div>
     </main>
