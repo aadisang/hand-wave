@@ -22,7 +22,8 @@ export function useCapture(): Capture {
   const source = error ? null : request;
   const starting = isPending && source !== null;
   const release = () => mutate({ source: null, cameraId: null });
-  function openStream(source: Source) {
+  function start(source: Source) {
+    track({ event: "capture_requested", source });
     // Only the last request can change the selected camera.
     mutate(
       { source, cameraId: useCamera.getState().cameraId },
@@ -57,10 +58,7 @@ export function useCapture(): Capture {
     cameraId,
     error: error && request && explain(request, error),
     starting,
-    start(source) {
-      track({ event: "capture_requested", source });
-      openStream(source);
-    },
+    start,
     stop() {
       if (starting) track({ event: "capture_cancelled" });
       tracker.end("user");
@@ -69,7 +67,7 @@ export function useCapture(): Capture {
     pick(cameraId: string | null) {
       tracker.end("switch");
       useCamera.setState({ cameraId });
-      openStream("camera");
+      start("camera");
     },
   };
 }

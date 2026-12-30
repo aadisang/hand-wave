@@ -18,15 +18,17 @@ export function observeRecognition() {
   });
 
   let hasPartialCaption = false;
+  let hasCommittedCaption = false;
   const unsubscribeCaption = usePrediction.subscribe((prediction) => {
     if (!prediction) return;
-    if (prediction.committed) {
+    if (prediction.committed && !hasCommittedCaption) {
       track({ event: "first_committed_caption" });
-      unsubscribeCaption();
-    } else if (!hasPartialCaption) {
+      hasCommittedCaption = true;
+    } else if (!prediction.committed && !hasPartialCaption) {
       track({ event: "first_partial_caption" });
       hasPartialCaption = true;
     }
+    if (hasPartialCaption && hasCommittedCaption) unsubscribeCaption();
   });
 
   return () => {
