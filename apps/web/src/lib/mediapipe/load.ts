@@ -8,10 +8,7 @@ export function loadHand(onBytes: OnBytes) {
   return load<HandDetectorApi>(
     hand,
     onBytes,
-    () =>
-      new Worker(new URL("./hand-worker.ts", import.meta.url), {
-        type: "module",
-      }),
+    () => new Worker(new URL("./hand-worker.ts", import.meta.url)),
   );
 }
 
@@ -19,10 +16,7 @@ export function loadPose(onBytes: OnBytes) {
   return load<PoseDetectorApi>(
     pose,
     onBytes,
-    () =>
-      new Worker(new URL("./pose-worker.ts", import.meta.url), {
-        type: "module",
-      }),
+    () => new Worker(new URL("./pose-worker.ts", import.meta.url)),
   );
 }
 

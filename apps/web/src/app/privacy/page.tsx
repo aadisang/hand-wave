@@ -1,19 +1,13 @@
-import { Link, createFileRoute } from "@tanstack/react-router";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { site } from "@/config/site";
 
-export const Route = createFileRoute("/privacy")({
-  head: () => ({
-    meta: [
-      { title: "Privacy Policy | Hand Wave" },
-      {
-        name: "description",
-        content: "How Hand Wave processes camera and recognition data.",
-      },
-      { property: "og:url", content: "https://handwave.sh/privacy" },
-    ],
-    links: [{ rel: "canonical", href: "https://handwave.sh/privacy" }],
-  }),
-  component: Privacy,
-});
+export const metadata: Metadata = {
+  title: "Privacy Policy | Hand Wave",
+  description: "How Hand Wave processes camera and recognition data.",
+  alternates: { canonical: "/privacy" },
+  openGraph: { url: "/privacy", siteName: site.name, images: [site.image] },
+};
 
 const sections = [
   {
@@ -27,7 +21,8 @@ const sections = [
     title: "Accounts, tracking, and advertising",
     body: [
       "The Hand Wave mobile app does not require an account and does not include advertising, cross-app tracking, or analytics SDKs.",
-      "The Hand Wave website uses Vercel Analytics to understand aggregate website performance and usage. This information is not used to track you across other companies' apps or websites.",
+      "The website uses PostHog to measure page visits, performance, control use, and whether capture and recognition work. Events include the capture source, broad duration and error categories, and whether a caption appeared. A random identifier groups events until you reload or leave the site.",
+      "We do not send PostHog camera images, screen contents, landmarks, captions, typed labels, recordings, device names, or your IP address. Analytics uses no cookies, persistent identifiers, or session replay. The website skips analytics when your browser sends Do Not Track or Global Privacy Control.",
     ],
   },
   {
@@ -50,7 +45,7 @@ const sections = [
   },
 ] as const;
 
-function Privacy() {
+export default function Privacy() {
   return (
     <main
       className="min-h-svh bg-neutral-950 px-6 py-10 text-neutral-100 sm:px-10 sm:py-16"
@@ -59,14 +54,14 @@ function Privacy() {
       <article className="mx-auto max-w-2xl">
         <Link
           className="text-sm text-neutral-500 transition-colors hover:text-neutral-200"
-          to="/"
+          href="/"
         >
           Hand Wave
         </Link>
 
         <header className="mb-14 mt-14 border-b border-white/10 pb-10">
           <p className="mb-4 font-mono text-xs uppercase tracking-[0.18em] text-neutral-500">
-            Effective July 13, 2026
+            Effective December 30, 2026
           </p>
           <h1 className="font-heading text-5xl font-semibold tracking-[-0.045em] sm:text-6xl">
             Privacy, plainly.

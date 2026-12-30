@@ -1,12 +1,14 @@
-import { useFullscreen } from "@reactuses/core";
-import { useQueries } from "@tanstack/react-query";
+import { useEventListener, useFullscreen } from "@reactuses/core";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { domAnimation, LazyMotion } from "motion/react";
 import { useRef } from "react";
+import { track } from "@/analytics/track";
 import { DevPanel } from "@/components/dev/panel";
 import { useAutohide } from "@/hooks/use-autohide";
 import { useCapture } from "@/hooks/use-capture";
 import { useInfer } from "@/hooks/use-infer";
 import { cn } from "@/lib/utils";
+import { warmup } from "@/queries/inference";
 import { vision } from "@/queries/vision";
 import { useDev } from "@/stores/dev";
 import { Caption } from "./caption";
@@ -16,8 +18,19 @@ import { Preview } from "./preview";
 import { Status } from "./status";
 
 export function Stage() {
+  useQuery(warmup);
   const stage = useRef<HTMLDivElement>(null);
   const [full, { toggleFullscreen }] = useFullscreen(stage);
+  useEventListener(
+    "fullscreenchange",
+    () => {
+      track({
+        event: "fullscreen_toggled",
+        enabled: document.fullscreenElement === stage.current,
+      });
+    },
+    () => document,
+  );
   const { hide, reveal, revealed } = useAutohide();
   const capture = useCapture();
   const tracking = useQueries(vision);

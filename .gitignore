@@ -3,8 +3,8 @@
 .env.*
 
 node_modules/
-.output/
-.tanstack/
+.next/
+next-env.d.ts
 .vite-hooks/
 out/
 dist/

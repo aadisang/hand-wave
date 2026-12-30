@@ -1,8 +1,11 @@
 import { ButtonLink } from "@/components/ui/button-link";
 
-export function NotFound() {
+export default function NotFound() {
   return (
-    <main className="dark flex min-h-svh items-center justify-center bg-background px-6 text-foreground">
+    <main
+      id="main"
+      className="dark flex min-h-svh items-center justify-center bg-background px-6 text-foreground"
+    >
       <div className="flex max-w-md flex-col items-center gap-3 text-center">
         <p className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           404

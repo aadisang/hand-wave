@@ -1,4 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
+import { track } from "@/analytics/track";
 import { hand, pose } from "@/lib/mediapipe/assets";
 import { loadHand, loadPose } from "@/lib/mediapipe/load";
 import { setBytes } from "@/stores/progress";
@@ -6,7 +7,7 @@ import type { Tracking, VisionResults } from "@/types/vision";
 
 // Keep warm workers across camera sessions. Only an explicit retry restarts a failed worker.
 const warm = {
-  enabled: !import.meta.env.SSR,
+  enabled: typeof window !== "undefined",
   staleTime: Infinity,
   gcTime: Infinity,
   retry: false,
@@ -25,7 +26,10 @@ function combine([hands, poses]: VisionResults): Tracking {
   if (!failed.length) return { status: "pending" };
   return {
     status: "error",
-    retry: () => failed.forEach((result) => void result.refetch()),
+    retry: () => {
+      track({ event: "tracking_retried" });
+      failed.forEach((result) => void result.refetch());
+    },
   };
 }
 

@@ -25,7 +25,7 @@ export function connect(
   status: (connection: Connection) => void,
   caption: (caption: Caption) => void,
 ) {
-  const url = new URL("/v1/stream", env.VITE_INFERENCE_URL);
+  const url = new URL("/v1/stream", env.NEXT_PUBLIC_INFERENCE_URL);
   url.protocol = url.protocol.replace("http", "ws");
   const socket = new PartySocket(url.href, ["handwave.v2"], {
     connectionTimeout: openMs,

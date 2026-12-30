@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import { brotliCompress, brotliDecompressSync } from "node:zlib";
 import ky from "ky";
@@ -20,7 +20,9 @@ const vision = join(
 );
 const compress = promisify(brotliCompress);
 
-export async function prepareVisionAssets() {
+await prepareVisionAssets();
+
+async function prepareVisionAssets() {
   const { version } = JSON.parse(
     await readFile(join(vision, "package.json"), "utf8"),
   );
@@ -28,7 +30,7 @@ export async function prepareVisionAssets() {
     throw new Error("Update the MediaPipe version in assets.ts");
   await mkdir(join(publicDir, wasmPath), { recursive: true });
   await mkdir(join(publicDir, modelsPath), { recursive: true });
-  const source = join(vision, "wasm/vision_wasm_module_internal");
+  const source = join(vision, "wasm", basename(wasmModule));
   await Promise.all([
     copyFile(`${source}.js`, join(publicDir, `${wasmModule}.js`)),
     wasm(`${source}.wasm`),

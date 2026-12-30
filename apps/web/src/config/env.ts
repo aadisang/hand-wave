@@ -1,13 +1,12 @@
-import { createEnv } from "@t3-oss/env-core";
+import { createEnv } from "@t3-oss/env-nextjs";
 import * as z from "zod";
 
 export const env = createEnv({
-  clientPrefix: "VITE_",
   client: {
-    VITE_INFERENCE_URL: z.url(),
+    NEXT_PUBLIC_INFERENCE_URL: z.url({ protocol: /^https?$/ }),
   },
-  runtimeEnvStrict: {
-    VITE_INFERENCE_URL: import.meta.env.VITE_INFERENCE_URL,
+  runtimeEnv: {
+    NEXT_PUBLIC_INFERENCE_URL: process.env.NEXT_PUBLIC_INFERENCE_URL,
   },
   emptyStringAsUndefined: true,
 });

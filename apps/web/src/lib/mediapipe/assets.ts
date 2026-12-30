@@ -2,7 +2,7 @@ import type { VisionModel } from "../../types/vision";
 
 const root = "/assets/mediapipe";
 export const wasmPath = `${root}/0.10.35`;
-export const wasmModule = `${wasmPath}/vision_wasm_module_internal`;
+export const wasmModule = `${wasmPath}/vision_wasm_internal`;
 export const modelsPath = `${root}/br/models`;
 
 export const hand = {
