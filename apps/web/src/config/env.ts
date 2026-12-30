@@ -1,10 +1,8 @@
 import { createEnv } from "@t3-oss/env-nextjs";
-import * as z from "zod";
+import { clientEnvironment } from "@/lib/schemas/environment";
 
 export const env = createEnv({
-  client: {
-    NEXT_PUBLIC_INFERENCE_URL: z.url({ protocol: /^https?$/ }),
-  },
+  client: clientEnvironment,
   runtimeEnv: {
     NEXT_PUBLIC_INFERENCE_URL: process.env.NEXT_PUBLIC_INFERENCE_URL,
   },
