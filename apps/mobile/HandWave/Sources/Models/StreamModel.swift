@@ -85,11 +85,10 @@ final class StreamModel {
   var source: Source = .glasses
   private var lifecycle: Lifecycle = .idle
   private(set) var hasActiveDevice = false
-  private(set) var latestFrame: UIImage?
-  private(set) var overlayFrame = LandmarkOverlayFrame.empty
+  private(set) var latestFrame: RecognitionOutput?
   private(set) var current: Prediction?
   private(set) var speakingText: String?
-  private(set) var isPreparingLandmarks = false
+  private(set) var loadingMessage: String?
   private(set) var framingMessage: String?
   private(set) var backendMessage: String?
   var failure: StreamFailure?
@@ -136,7 +135,6 @@ final class StreamModel {
   }
   var isStreaming: Bool { status == .streaming }
   var isActive: Bool { status != .idle }
-  var phoneSession: AVCaptureSession { phoneCamera.session }
   func observe() async {
     refresh()
     for await device in selector.activeDeviceStream() {
@@ -168,7 +166,7 @@ final class StreamModel {
     diagnostics.begin()
     speech.prewarm()
     lifecycle = .connecting(source)
-    isPreparingLandmarks = true
+    loadingMessage = "Preparing hand tracking…"
     AppLog.stream.notice(
       "Stream start requested run=\(run) source=\(self.source.rawValue, privacy: .public) glasses_available=\(self.hasActiveDevice) thermal=\(self.diagnostics.thermalLevelName, privacy: .public)"
     )
@@ -176,6 +174,7 @@ final class StreamModel {
     do {
       try await preparePipeline(for: run)
       guard isCurrent(run) else { return }
+      loadingMessage = source == .phone ? "Starting camera…" : "Connecting to glasses…"
       switch source {
       case .glasses:
         try await startGlasses(run: run)
@@ -198,7 +197,7 @@ final class StreamModel {
   }
 
   func rotateCamera() async {
-    guard activeSource == .phone else { return }
+    guard activeSource == .phone, isStreaming, !isStopping else { return }
     do {
       _ = try await phoneCamera.rotate()
       AppLog.camera.notice("Phone camera rotated")
@@ -247,10 +246,9 @@ final class StreamModel {
     session?.stop()
 
     latestFrame = nil
-    overlayFrame = .empty
     current = nil
     speakingText = nil
-    isPreparingLandmarks = false
+    loadingMessage = nil
     framingMessage = nil
     backendMessage = nil
     speech.reset()
@@ -267,10 +265,6 @@ final class StreamModel {
     AppLog.stream.notice("Preparing recognition pipeline run=\(run)")
     do {
       try await pipeline.start(
-        onPreview: { [weak self] image in
-          guard self?.isCurrent(run) == true else { return }
-          self?.latestFrame = image
-        },
         onOutput: { [weak self] output in
           guard self?.isCurrent(run) == true else { return }
           self?.apply(output)
@@ -469,14 +463,16 @@ final class StreamModel {
   }
 
   private func apply(_ output: RecognitionOutput) {
-    isPreparingLandmarks = false
-    if overlayFrame != output.overlay {
-      overlayFrame = output.overlay
-    }
-    backendMessage = output.backendFailure?.errorDescription
+    latestFrame = output
+    let loading =
+      output.isReady || output.backendFailure != nil
+      ? nil : "Connecting to recognition service…"
+    if loadingMessage != loading { loadingMessage = loading }
+    let backend = output.backendFailure?.errorDescription
+    if backendMessage != backend { backendMessage = backend }
     let nextFramingMessage =
       output.needsPose
-      ? "Stand back."
+      ? "Step back so your face and shoulders are in view."
       : nil
     if framingMessage != nextFramingMessage {
       framingMessage = nextFramingMessage

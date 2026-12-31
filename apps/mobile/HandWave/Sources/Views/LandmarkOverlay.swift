@@ -2,9 +2,7 @@ import SwiftUI
 
 struct LandmarkOverlay: View {
   let frame: HandLandmarksFrame
-  let imageSize: LandmarkImageSize?
   let showsPose: Bool
-  let previewMode: LandmarkPreviewMode
 
   private enum Style {
     static let posePoint = Color(hex: 0x60A5FA).opacity(0.9)
@@ -96,12 +94,7 @@ struct LandmarkOverlay: View {
   }
 
   private func cgPoint(_ point: LandmarkPoint, in size: CGSize) -> CGPoint {
-    LandmarkProjection.point(
-      point,
-      imageSize: imageSize,
-      viewportSize: size,
-      previewMode: previewMode
-    )
+    CGPoint(x: point.x * size.width, y: point.y * size.height)
   }
 
   private static let handConnections: [(Int, Int)] = [

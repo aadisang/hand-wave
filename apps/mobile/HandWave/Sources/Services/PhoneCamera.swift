@@ -27,7 +27,7 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
     }
   }
 
-  let session = AVCaptureSession()
+  private let session = AVCaptureSession()
   private static let targetFrameRate = 30.0
   private static let maxPixels = Int32(1920 * 1080)
   private let queue = DispatchQueue(label: "sh.handwave.phone-camera")
@@ -129,29 +129,32 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
 
     let frameRate = try configureFormat(device)
     let nextInput = try AVCaptureDeviceInput(device: device)
-    let previousInput = input
+    try replaceInput(with: nextInput)
+    input = nextInput
+    self.position = position
+    // Switching inputs rebuilds the connection. Configure the committed output.
+    guard let connection = output.connection(with: .video),
+      connection.isVideoRotationAngleSupported(90)
+    else { throw Failure.rejectedOutput }
+    connection.videoRotationAngle = 90
+    if connection.isVideoMirroringSupported {
+      connection.automaticallyAdjustsVideoMirroring = false
+      connection.isVideoMirrored = false
+    }
+    AppLog.camera.notice("Phone camera configured at \(frameRate) FPS")
+  }
 
+  private func replaceInput(with nextInput: AVCaptureDeviceInput) throws {
     session.beginConfiguration()
     defer { session.commitConfiguration() }
     session.sessionPreset = .inputPriority
-    // Add the shared output before touching the working input. If output setup
-    // fails, the prior camera stays intact.
     try configureOutput()
-    if let previousInput {
-      session.removeInput(previousInput)
-    }
+    if let input { session.removeInput(input) }
     guard session.canAddInput(nextInput) else {
-      if let previousInput, session.canAddInput(previousInput) {
-        session.addInput(previousInput)
-      }
+      if let input, session.canAddInput(input) { session.addInput(input) }
       throw Failure.rejectedInput
     }
     session.addInput(nextInput)
-
-    configure(output.connection(with: .video), for: position)
-    input = nextInput
-    self.position = position
-    AppLog.camera.notice("Phone camera configured at \(frameRate) FPS")
   }
 
   private func configureOutput() throws {
@@ -215,16 +218,6 @@ final class PhoneCamera: NSObject, @unchecked Sendable {
     return requested
   }
 
-  private func configure(_ connection: AVCaptureConnection?, for position: Position) {
-    guard let connection else { return }
-    if connection.isVideoRotationAngleSupported(90) {
-      connection.videoRotationAngle = 90
-    }
-    if connection.isVideoMirroringSupported {
-      connection.isVideoMirrored = position == .front
-    }
-  }
-
   private func run(generation: Int) async throws -> AsyncStream<CameraFrame> {
     try await withCheckedThrowingContinuation { continuation in
       queue.async {
@@ -256,7 +249,7 @@ extension PhoneCamera: AVCaptureVideoDataOutputSampleBufferDelegate {
     frameContinuation?.yield(
       CameraFrame(
         sampleBuffer: sampleBuffer,
-        isMirrored: connection.isVideoMirrored
+        mirrorPreview: position == .front
       )
     )
   }

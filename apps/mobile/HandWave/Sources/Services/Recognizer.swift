@@ -1,21 +1,17 @@
-import Foundation
+import CoreImage
+import CoreMedia
+import UIKit
 
 actor Recognizer {
   private static let retryDelay: Duration = .seconds(5)
-  private static let bufferedFrameLimit = 256
-
-  private struct BufferedFrame: Sendable {
-    let frame: LandmarkFrame?
-    let timestampMs: Int
-  }
+  private let previewContext = CIContext()
+  private var lastMirrorPreview: Bool?
 
   private let detector: LandmarkDetector
   private let inference: InferSession
   private var isInferenceReady = false
   private var backendFailure: InferenceFailure?
   private var warmupTask: Task<Void, Never>?
-  private var bufferedFrames: [BufferedFrame] = []
-  private var isReplaying = false
   private var generation = 0
 
   init(
@@ -42,28 +38,44 @@ actor Recognizer {
     let cameraFrame: CameraFrame
     switch frame {
     case .glasses(let frame):
-      cameraFrame = CameraFrame(sampleBuffer: frame.sampleBuffer, isMirrored: false)
+      cameraFrame = CameraFrame(sampleBuffer: frame.sampleBuffer, mirrorPreview: false)
     case .phone(let frame):
       cameraFrame = frame
     }
 
-    let detection = try await detector.detect(
-      sampleBuffer: cameraFrame.sampleBuffer,
-      isMirrored: cameraFrame.isMirrored
-    )
+    if let lastMirrorPreview, lastMirrorPreview != cameraFrame.mirrorPreview {
+      await detector.resetSelection()
+      if isInferenceReady {
+        do {
+          try await inference.reset()
+        } catch {
+          record(error)
+          startWarmup(generation: generation)
+        }
+      }
+    }
+    lastMirrorPreview = cameraFrame.mirrorPreview
+    let detection = try await detector.detect(sampleBuffer: cameraFrame.sampleBuffer)
     try Task.checkCancellation()
-    if isInferenceReady, !isReplaying {
+    if isInferenceReady {
       await ingest(detection.inferenceFrame, at: detection.timestampMs)
-    } else {
-      buffer(detection.inferenceFrame, at: detection.timestampMs)
-      startWarmup(generation: generation)
+    }
+    guard let pixels = CMSampleBufferGetImageBuffer(cameraFrame.sampleBuffer) else {
+      throw PixelBufferConverter.ConversionError.missingImageBuffer
+    }
+    let image = CIImage(cvPixelBuffer: pixels)
+    guard let preview = previewContext.createCGImage(image, from: image.extent) else {
+      throw LandmarkDetector.DetectorError.invalidImage
     }
     return RecognitionOutput(
+      preview: UIImage(cgImage: preview),
+      mirrorPreview: cameraFrame.mirrorPreview,
+      isReady: isInferenceReady,
       overlay: detection.overlayFrame,
       hasLandmarks: detection.inferenceFrame != nil,
       needsPose: detection.inferenceFrame == nil
-        && (!detection.overlayFrame.landmarks.rightHandLandmarks.isEmpty
-          || !detection.overlayFrame.landmarks.leftHandLandmarks.isEmpty),
+        && (!detection.overlayFrame.rightHandLandmarks.isEmpty
+          || !detection.overlayFrame.leftHandLandmarks.isEmpty),
       backendFailure: backendFailure
     )
   }
@@ -73,9 +85,8 @@ actor Recognizer {
     warmupTask?.cancel()
     warmupTask = nil
     isInferenceReady = false
-    isReplaying = false
+    lastMirrorPreview = nil
     backendFailure = nil
-    bufferedFrames.removeAll(keepingCapacity: true)
     await detector.resetSelection()
     await inference.stop()
   }
@@ -102,16 +113,11 @@ actor Recognizer {
       do {
         try await inference.start()
         guard generation == expectedGeneration, !Task.isCancelled else { break }
-        isReplaying = true
-        try await replayBufferedFrames(generation: expectedGeneration)
-        guard generation == expectedGeneration, !Task.isCancelled else { break }
-        isReplaying = false
         isInferenceReady = true
         backendFailure = nil
         AppLog.inference.notice("Inference backend ready")
       } catch {
         guard generation == expectedGeneration, !Task.isCancelled else { break }
-        isReplaying = false
         record(error)
         try? await Task.sleep(for: Self.retryDelay)
       }
@@ -126,26 +132,5 @@ actor Recognizer {
     backendFailure = failure
     AppLog.inference.error(
       "Inference unavailable: \(failure.localizedDescription, privacy: .private)")
-  }
-
-  private func buffer(_ frame: LandmarkFrame?, at timestampMs: Int) {
-    bufferedFrames.append(BufferedFrame(frame: frame, timestampMs: timestampMs))
-    if bufferedFrames.count > Self.bufferedFrameLimit {
-      bufferedFrames.removeFirst(bufferedFrames.count - Self.bufferedFrameLimit)
-    }
-  }
-
-  private func replayBufferedFrames(
-    generation expectedGeneration: Int
-  ) async throws(InferenceFailure) {
-    while generation == expectedGeneration, !Task.isCancelled, !bufferedFrames.isEmpty {
-      let buffered = bufferedFrames.removeFirst()
-      do {
-        try await inference.ingest(buffered.frame, at: buffered.timestampMs)
-      } catch let failure {
-        bufferedFrames.insert(buffered, at: 0)
-        throw failure
-      }
-    }
   }
 }

@@ -48,6 +48,11 @@ actor InferSession {
     await client.close()
   }
 
+  func reset() async throws(InferenceFailure) {
+    await resetCaption()
+    try await client.reset(epoch: epoch)
+  }
+
   /// A nil frame means no hand is in view.
   func ingest(_ frame: LandmarkFrame?, at timestampMs: Int) async throws(InferenceFailure) {
     if let failure {
@@ -55,8 +60,7 @@ actor InferSession {
       throw failure
     }
     if let last = clock, timestampMs - last.at > Self.stallMs {
-      await resetCaption()
-      try await client.reset(epoch: epoch)
+      try await reset()
     }
     guard let from = clock else {
       clock = Clock(frame: frame, at: timestampMs, due: Double(timestampMs) + Self.frameMs)

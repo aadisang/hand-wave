@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import UIKit
 
 struct Prediction: Equatable, Sendable {
   let text: String
@@ -24,7 +25,10 @@ enum RecognitionEvent: Equatable, Sendable {
 }
 
 struct RecognitionOutput: Sendable {
-  let overlay: LandmarkOverlayFrame
+  let preview: UIImage
+  let mirrorPreview: Bool
+  let isReady: Bool
+  let overlay: HandLandmarksFrame
   let hasLandmarks: Bool
   let needsPose: Bool
   let backendFailure: InferenceFailure?
@@ -32,5 +36,5 @@ struct RecognitionOutput: Sendable {
 
 struct CameraFrame: @unchecked Sendable {
   let sampleBuffer: CMSampleBuffer
-  let isMirrored: Bool
+  let mirrorPreview: Bool
 }
