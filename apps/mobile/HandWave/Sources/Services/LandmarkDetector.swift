@@ -12,7 +12,7 @@ actor LandmarkDetector {
       case .modelUnavailable(let name):
         "Could not load the \(name) MediaPipe model."
       case .invalidImage:
-        "Could not convert the wearable frame for MediaPipe."
+        "Could not process the camera frame."
       }
     }
   }
@@ -23,15 +23,14 @@ actor LandmarkDetector {
   private var handPreparation: Task<Void, Error>?
   private var posePreparation: Task<Void, Error>?
   private var activeHandSelector = ActiveHandSelector()
-  private var recentLandmarks = RecentLandmarks()
-  private var lastSelectedHand: HandSide?
   private var poseSampler = PoseSampler()
-  private var lastInputMirrored: Bool?
   private let imageBufferConverter = PixelBufferConverter()
 
   func prepare() async throws {
-    try await prepareHand()
-    try await preparePose()
+    guard handLandmarker == nil || poseLandmarker == nil else { return }
+    async let hand: Void = prepareHand()
+    async let pose: Void = preparePose()
+    _ = try await (hand, pose)
   }
 
   private func prepareHand() async throws {
@@ -66,9 +65,9 @@ actor LandmarkDetector {
     handOptions.baseOptions.modelAssetPath = handPath
     handOptions.runningMode = .video
     handOptions.numHands = 2
-    handOptions.minHandDetectionConfidence = 0.4
-    handOptions.minHandPresenceConfidence = 0.2
-    handOptions.minTrackingConfidence = 0.2
+    handOptions.minHandDetectionConfidence = 0.5
+    handOptions.minHandPresenceConfidence = 0.5
+    handOptions.minTrackingConfidence = 0.5
     handLandmarker = try HandLandmarker(options: handOptions)
   }
 
@@ -111,24 +110,16 @@ actor LandmarkDetector {
   }
 
   func detect(
-    sampleBuffer: CMSampleBuffer,
-    isMirrored: Bool
+    sampleBuffer: CMSampleBuffer
   ) async throws -> DetectResult {
     try await prepare()
     guard let handLandmarker else {
       throw DetectorError.modelUnavailable("landmarker")
     }
     let mediaPipeBuffer = try imageBufferConverter.bgraSampleBuffer(from: sampleBuffer)
-    guard
-      let imageBuffer = CMSampleBufferGetImageBuffer(mediaPipeBuffer),
-      let image = try? MPImage(sampleBuffer: mediaPipeBuffer)
-    else {
+    guard let image = try? MPImage(sampleBuffer: mediaPipeBuffer) else {
       throw DetectorError.invalidImage
     }
-    let imageSize = LandmarkImageSize(
-      width: Double(CVPixelBufferGetWidth(imageBuffer)),
-      height: Double(CVPixelBufferGetHeight(imageBuffer))
-    )
 
     // Camera and wearable presentation times use different timelines and can
     // restart after an app pause. MediaPipe video mode requires one strictly
@@ -136,10 +127,6 @@ actor LandmarkDetector {
     let uptimeMs = Int((ProcessInfo.processInfo.systemUptime * 1_000).rounded(.down))
     let timestampMs = max(uptimeMs, lastTimestampMs + 1)
     lastTimestampMs = timestampMs
-    if lastInputMirrored != isMirrored {
-      resetSelection()
-      lastInputMirrored = isMirrored
-    }
 
     let handResult = try handLandmarker.detect(
       videoFrame: image,
@@ -148,33 +135,23 @@ actor LandmarkDetector {
     let pose = try detectPose(in: image, timestampMs: timestampMs)
 
     let detectedFrame = HandLandmarksFrame(
-      rightHandLandmarks: hands(from: handResult, side: .right, isMirrored: isMirrored),
-      leftHandLandmarks: hands(from: handResult, side: .left, isMirrored: isMirrored),
+      rightHandLandmarks: hands(from: handResult, side: .right),
+      leftHandLandmarks: hands(from: handResult, side: .left),
       poseLandmarks: pose.map { [$0] } ?? []
     )
-    let modelFrame = isMirrored ? detectedFrame.mirroredHorizontally() : detectedFrame
-    let selectedHand = activeHandSelector.select(modelFrame)
-    if let selectedHand {
-      lastSelectedHand = selectedHand
-    }
-    recentLandmarks.remember(modelFrame, timestampMs: timestampMs)
     return DetectResult(
       inferenceFrame: LandmarkSelection.toInferenceFrame(
-        modelFrame,
-        pose: modelFrame.poseLandmarks.first,
-        selectedHand: selectedHand ?? lastSelectedHand,
-        timestampMs: timestampMs,
-        recentLandmarks: recentLandmarks
+        detectedFrame,
+        selectedHand: activeHandSelector.select(detectedFrame),
+        timestampMs: timestampMs
       ),
-      overlayFrame: LandmarkOverlayFrame(landmarks: detectedFrame, imageSize: imageSize),
+      overlayFrame: detectedFrame,
       timestampMs: timestampMs
     )
   }
 
   func resetSelection() {
     activeHandSelector.reset()
-    recentLandmarks.reset()
-    lastSelectedHand = nil
     poseSampler.reset()
   }
 
@@ -199,28 +176,14 @@ actor LandmarkDetector {
 
   private func hands(
     from result: HandLandmarkerResult,
-    side: HandSide,
-    isMirrored: Bool
+    side: HandSide
   ) -> [[LandmarkPoint]] {
     result.landmarks.enumerated().compactMap { index, landmarks in
       let category = result.handedness[safe: index]?.first?.categoryName
-      let detectedSide = Self.handSide(category: category, isMirrored: isMirrored)
-      guard detectedSide == side || (side == .right && category == nil) else {
-        return nil
-      }
+      // MediaPipe labels assume a selfie image. All detector input is unmirrored.
+      guard category == (side == .right ? "Left" : "Right") else { return nil }
       return landmarks.map(LandmarkPoint.init)
     }
-  }
-
-  static func handSide(category: String?, isMirrored: Bool) -> HandSide? {
-    let detected: HandSide?
-    switch category {
-    case "Right": detected = .right
-    case "Left": detected = .left
-    default: detected = nil
-    }
-    guard let detected, !isMirrored else { return detected }
-    return detected == .right ? .left : .right
   }
 }
 

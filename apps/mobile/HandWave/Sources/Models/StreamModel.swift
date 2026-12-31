@@ -85,19 +85,19 @@ final class StreamModel {
   var source: Source = .glasses
   private var lifecycle: Lifecycle = .idle
   private(set) var hasActiveDevice = false
-  private(set) var latestFrame: UIImage?
-  private(set) var overlayFrame = LandmarkOverlayFrame.empty
+  private(set) var latestFrame: RecognitionOutput?
   private(set) var current: Prediction?
   private(set) var speakingText: String?
-  private(set) var isPreparingLandmarks = false
+  private(set) var loadingMessage: String?
   private(set) var framingMessage: String?
   private(set) var backendMessage: String?
   var failure: StreamFailure?
 
   @ObservationIgnored private let wearables: WearablesInterface
   @ObservationIgnored private let selector: AutoDeviceSelector
-  @ObservationIgnored private let phoneCamera = PhoneCamera()
-  @ObservationIgnored private let pipeline = FramePipeline()
+  @ObservationIgnored private lazy var phoneCamera = PhoneCamera()
+  @ObservationIgnored private lazy var pipeline = FramePipeline()
+  @ObservationIgnored private var analytics: CaptureAnalytics?
   @ObservationIgnored private let speech = SpeechCoordinator()
   @ObservationIgnored private let wearableDiagnostics: WearableDiagnosticsObserver
   @ObservationIgnored private var deviceSession: DeviceSession?
@@ -107,7 +107,6 @@ final class StreamModel {
   @ObservationIgnored private var errorToken: AnyListenerToken?
   @ObservationIgnored private var sessionErrorTask: Task<Void, Never>?
   @ObservationIgnored private var frameTask: Task<Void, Never>?
-  @ObservationIgnored private var prewarmTask: Task<Void, Never>?
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var isStopping = false
   @ObservationIgnored private var streamStarted = false
@@ -137,24 +136,7 @@ final class StreamModel {
   }
   var isStreaming: Bool { status == .streaming }
   var isActive: Bool { status != .idle }
-  var phoneSession: AVCaptureSession { phoneCamera.session }
   func observe() async {
-    if prewarmTask == nil {
-      prewarmTask = Task(priority: .utility) { [pipeline] in
-        let startedAt = ContinuousClock.now
-        AppLog.inference.notice("MediaPipe prewarm started")
-        do {
-          try await pipeline.prepare()
-          AppLog.inference.notice(
-            "MediaPipe prewarm completed elapsed_ms=\(milliseconds(from: startedAt))"
-          )
-        } catch {
-          AppLog.inference.error(
-            "MediaPipe prewarm failed error_type=\(String(reflecting: type(of: error)), privacy: .public) message=\(error.localizedDescription, privacy: .private)"
-          )
-        }
-      }
-    }
     refresh()
     for await device in selector.activeDeviceStream() {
       hasActiveDevice = device != nil
@@ -183,8 +165,10 @@ final class StreamModel {
     generation &+= 1
     let run = generation
     diagnostics.begin()
+    analytics = CaptureAnalytics(source: source)
+    speech.prewarm()
     lifecycle = .connecting(source)
-    isPreparingLandmarks = true
+    loadingMessage = "Preparing hand tracking…"
     AppLog.stream.notice(
       "Stream start requested run=\(run) source=\(self.source.rawValue, privacy: .public) glasses_available=\(self.hasActiveDevice) thermal=\(self.diagnostics.thermalLevelName, privacy: .public)"
     )
@@ -192,6 +176,7 @@ final class StreamModel {
     do {
       try await preparePipeline(for: run)
       guard isCurrent(run) else { return }
+      loadingMessage = source == .phone ? "Starting camera…" : "Connecting to glasses…"
       switch source {
       case .glasses:
         try await startGlasses(run: run)
@@ -208,13 +193,13 @@ final class StreamModel {
       AppLog.stream.error(
         "Stream start failed run=\(run) error_type=\(String(reflecting: type(of: error)), privacy: .public) message=\(error.localizedDescription, privacy: .private)"
       )
-      await stop(reason: .startupFailed)
+      await stop(reason: .startupFailed, cameraFailure: error as? PhoneCamera.Failure)
       self.failure = failure
     }
   }
 
   func rotateCamera() async {
-    guard activeSource == .phone else { return }
+    guard activeSource == .phone, isStreaming, !isStopping else { return }
     do {
       _ = try await phoneCamera.rotate()
       AppLog.camera.notice("Phone camera rotated")
@@ -226,7 +211,8 @@ final class StreamModel {
     }
   }
 
-  func stop(reason: StreamStopReason = .requested) async {
+  func stop(reason: StreamStopReason = .requested, cameraFailure: PhoneCamera.Failure? = nil) async
+  {
     guard status != .idle, !isStopping else {
       AppLog.stream.info(
         "Ignored stream stop reason=\(reason.diagnosticName, privacy: .public) status=\(self.status.diagnosticName, privacy: .public) stopping=\(self.isStopping)"
@@ -234,6 +220,8 @@ final class StreamModel {
       return
     }
     isStopping = true
+    analytics?.end(reason, failure: cameraFailure)
+    analytics = nil
     let run = generation
     let stoppedSource = activeSource ?? source
     let elapsedMilliseconds = diagnostics.elapsedMilliseconds()
@@ -257,16 +245,15 @@ final class StreamModel {
     streamStarted = false
     startError = nil
 
-    await phoneCamera.stop()
+    if stoppedSource == .phone { await phoneCamera.stop() }
     let stats = await pipeline.stop()
     camera?.stop()
     session?.stop()
 
     latestFrame = nil
-    overlayFrame = .empty
     current = nil
     speakingText = nil
-    isPreparingLandmarks = false
+    loadingMessage = nil
     framingMessage = nil
     backendMessage = nil
     speech.reset()
@@ -283,10 +270,6 @@ final class StreamModel {
     AppLog.stream.notice("Preparing recognition pipeline run=\(run)")
     do {
       try await pipeline.start(
-        onPreview: { [weak self] image in
-          guard self?.isCurrent(run) == true else { return }
-          self?.latestFrame = image
-        },
         onOutput: { [weak self] output in
           guard self?.isCurrent(run) == true else { return }
           self?.apply(output)
@@ -485,14 +468,17 @@ final class StreamModel {
   }
 
   private func apply(_ output: RecognitionOutput) {
-    isPreparingLandmarks = false
-    if overlayFrame != output.overlay {
-      overlayFrame = output.overlay
-    }
-    backendMessage = output.backendFailure?.errorDescription
+    analytics?.frame(output)
+    latestFrame = output
+    let loading =
+      output.isReady || output.backendFailure != nil
+      ? nil : "Connecting to recognition service…"
+    if loadingMessage != loading { loadingMessage = loading }
+    let backend = output.backendFailure?.errorDescription
+    if backendMessage != backend { backendMessage = backend }
     let nextFramingMessage =
       output.needsPose
-      ? "Stand back."
+      ? "Step back so your face and shoulders are in view."
       : nil
     if framingMessage != nextFramingMessage {
       framingMessage = nextFramingMessage
@@ -508,6 +494,7 @@ final class StreamModel {
         current = nil
         return
       }
+      analytics?.caption(event)
       current = prediction
     }
     speech.handle(event)

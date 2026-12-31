@@ -1,12 +1,7 @@
 import SwiftUI
 
-private enum ActionButtonMetrics {
-  static let switchSize: CGFloat = 30
-  static let iconSize: CGFloat = 22
-}
-
 struct PairingView: View {
-  @Environment(AppModel.self) private var appModel
+  @AppStorage(AppSettingKey.disableAnalytics) private var disableAnalytics = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -20,6 +15,21 @@ struct PairingView: View {
     .padding(.bottom, Spacing.xl)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.canvas)
+    .overlay(alignment: .topTrailing) {
+      Menu {
+        Toggle(
+          "Anonymous analytics",
+          isOn: Binding(
+            get: { !disableAnalytics }, set: { disableAnalytics = !$0 }
+          ))
+        Link("Privacy policy", destination: URL(string: "https://handwave.sh/privacy")!)
+      } label: {
+        Label("Privacy", systemImage: "hand.raised")
+          .labelStyle(.iconOnly)
+          .frame(width: 44, height: 44)
+      }
+      .padding(.horizontal, Spacing.lg)
+    }
   }
 }
 
@@ -38,7 +48,7 @@ private struct Hero: View {
           .font(.appLargeTitle)
           .tracking(-0.4)
           .foregroundStyle(.textPrimary)
-        Text("Signs from your glasses.")
+        Text("Turn signs into live captions and speech.")
           .font(.appCallout)
           .foregroundStyle(.textSecondary)
           .multilineTextAlignment(.center)
@@ -54,36 +64,46 @@ private struct PrimaryAction: View {
     @Bindable var stream = appModel.stream
 
     VStack(spacing: Spacing.md) {
-      if state.showsStatus {
+      Picker("Camera source", selection: $stream.source) {
+        Text("Glasses").tag(StreamModel.Source.glasses)
+        Text("Phone camera").tag(StreamModel.Source.phone)
+      }
+      .pickerStyle(.segmented)
+      .disabled(state.isBusy)
+
+      if state == .needsRegistration {
+        Text("You’ll approve the connection in Meta AI.")
+          .font(.appFootnote)
+          .foregroundStyle(.textSecondary)
+          .multilineTextAlignment(.center)
+      } else if state.showsStatus {
         StatusLine(state: state)
       }
 
-      HStack(spacing: Spacing.sm) {
-        Button {
-          Task { await appModel.performPrimaryAction() }
-        } label: {
-          HStack(spacing: Spacing.sm) {
-            if state.isBusy {
-              ProgressView()
-                .controlSize(.small)
-                .tint(.textPrimary)
-            }
-            Text(state.buttonTitle)
-              .font(.satoshi(15, .semibold))
-              .lineLimit(1)
-              .minimumScaleFactor(0.82)
+      Button {
+        Task { await appModel.performPrimaryAction() }
+      } label: {
+        HStack(spacing: Spacing.sm) {
+          if state.isBusy {
+            ProgressView()
+              .controlSize(.small)
+          } else if state.canTap {
+            Image(systemName: state.systemImage)
           }
-          .foregroundStyle(.textPrimary)
-          .frame(maxWidth: .infinity)
-          .padding(.vertical, Spacing.xs)
+          Text(state.buttonTitle)
+            .font(.satoshi(15, .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.82)
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .disabled(!state.canTap)
-
-        SourceButton(source: $stream.source, isDisabled: appModel.stream.status != .idle)
+        .foregroundStyle(.black)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Spacing.xs)
       }
+      .buttonStyle(.glassProminent)
+      .tint(Color(hex: 0x9EE7C8))
+      .controlSize(.large)
+      .buttonBorderShape(.capsule)
+      .disabled(!state.canTap)
     }
   }
 
@@ -107,42 +127,6 @@ private struct PrimaryAction: View {
       return .waitingForDevice
     }
     return .waitingForActiveDevice
-  }
-}
-
-private struct SourceButton: View {
-  @Binding var source: StreamModel.Source
-  let isDisabled: Bool
-
-  var body: some View {
-    Button {
-      source = source == .glasses ? .phone : .glasses
-    } label: {
-      Label(title, systemImage: systemImage)
-        .font(.system(size: 16, weight: .semibold))
-        .labelStyle(.iconOnly)
-        .frame(width: ActionButtonMetrics.iconSize, height: ActionButtonMetrics.iconSize)
-        .frame(width: ActionButtonMetrics.switchSize, height: ActionButtonMetrics.switchSize)
-    }
-    .buttonStyle(.glass)
-    .controlSize(.large)
-    .buttonBorderShape(.circle)
-    .disabled(isDisabled)
-    .accessibilityLabel(title)
-  }
-
-  private var title: String {
-    switch source {
-    case .glasses: "Use phone camera"
-    case .phone: "Use glasses"
-    }
-  }
-
-  private var systemImage: String {
-    switch source {
-    case .glasses: "camera.fill"
-    case .phone: "eyeglasses"
-    }
   }
 }
 
@@ -238,7 +222,7 @@ private enum PairingState: Equatable {
 
   var buttonTitle: String {
     switch self {
-    case .needsRegistration: "Connect"
+    case .needsRegistration: "Connect Glasses"
     case .registering: "Connecting"
     case .phoneReady: "Start Camera"
     case .waitingForDevice, .waitingForActiveDevice: "Waiting for Glasses"

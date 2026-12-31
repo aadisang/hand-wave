@@ -1,5 +1,4 @@
 import MWDATCamera
-import UIKit
 
 struct FramePipelineStats: Sendable, Equatable {
   var receivedFrames = 0
@@ -32,7 +31,6 @@ actor FramePipeline {
     }
   }
 
-  typealias PreviewHandler = @MainActor @Sendable (UIImage) -> Void
   typealias OutputHandler = @MainActor @Sendable (RecognitionOutput) -> Void
   typealias EventHandler = @MainActor @Sendable (RecognitionEvent) -> Void
   typealias FailureHandler = @MainActor @Sendable (String) -> Void
@@ -40,10 +38,7 @@ actor FramePipeline {
   private let recognizer: Recognizer
   private var generation = 0
   private var latestFrame: Frame?
-  private var latestPreview: VideoFrame?
   private var recognitionTask: Task<Void, Never>?
-  private var previewTask: Task<Void, Never>?
-  private var onPreview: PreviewHandler?
   private var onOutput: OutputHandler?
   private var onEvent: EventHandler?
   private var onFailure: FailureHandler?
@@ -55,18 +50,12 @@ actor FramePipeline {
     self.recognizer = recognizer
   }
 
-  func prepare() async throws {
-    try await recognizer.prepare()
-  }
-
   func start(
-    onPreview: @escaping PreviewHandler,
     onOutput: @escaping OutputHandler,
     onEvent: @escaping EventHandler,
     onFailure: @escaping FailureHandler
   ) async throws {
     generation &+= 1
-    self.onPreview = onPreview
     self.onOutput = onOutput
     self.onEvent = onEvent
     self.onFailure = onFailure
@@ -91,25 +80,15 @@ actor FramePipeline {
     }
     latestFrame = frame
     startRecognitionIfNeeded()
-
-    guard case .glasses(let videoFrame) = frame else { return }
-    latestPreview = videoFrame
-    startPreviewIfNeeded()
   }
 
   func stop() async -> FramePipelineStats {
     generation &+= 1
     let activeRecognitionTask = recognitionTask
-    let activePreviewTask = previewTask
     activeRecognitionTask?.cancel()
-    activePreviewTask?.cancel()
     await activeRecognitionTask?.value
-    await activePreviewTask?.value
     recognitionTask = nil
-    previewTask = nil
     latestFrame = nil
-    latestPreview = nil
-    onPreview = nil
     onOutput = nil
     onEvent = nil
     onFailure = nil
@@ -164,34 +143,6 @@ actor FramePipeline {
     recognitionTask = nil
     if latestFrame != nil {
       startRecognitionIfNeeded()
-    }
-  }
-
-  private func startPreviewIfNeeded() {
-    guard previewTask == nil else { return }
-    let currentGeneration = generation
-    previewTask = Task(priority: .userInitiated) { [weak self] in
-      await self?.drainPreview(generation: currentGeneration)
-    }
-  }
-
-  private func drainPreview(generation expectedGeneration: Int) async {
-    while expectedGeneration == generation, !Task.isCancelled {
-      guard let frame = latestPreview else { break }
-      latestPreview = nil
-      let image = await Task.detached(priority: .userInitiated) {
-        frame.makeUIImage()
-      }.value
-      guard expectedGeneration == generation, !Task.isCancelled else { break }
-      if let image, let onPreview {
-        await onPreview(image)
-      }
-    }
-
-    guard expectedGeneration == generation else { return }
-    previewTask = nil
-    if latestPreview != nil {
-      startPreviewIfNeeded()
     }
   }
 

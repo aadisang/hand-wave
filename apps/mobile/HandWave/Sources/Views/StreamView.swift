@@ -1,25 +1,18 @@
-import AVFoundation
 import SwiftUI
 import UIKit
 
 struct StreamView: View {
   @Environment(AppModel.self) private var appModel
-  @AppStorage(AppSettingKey.showsLandmarks) private var showsLandmarks = true
-  @AppStorage(AppSettingKey.showsPoseLandmarks) private var showsPoseLandmarks = false
 
   var body: some View {
     StreamContent(
       source: appModel.stream.activeSource ?? appModel.stream.source,
-      phoneSession: appModel.stream.phoneSession,
-      latestFrame: appModel.stream.latestFrame,
-      overlayFrame: appModel.stream.overlayFrame,
+      isStreaming: appModel.stream.isStreaming,
       current: appModel.stream.current,
       speakingText: appModel.stream.speakingText,
       framingMessage: appModel.stream.framingMessage,
       backendMessage: appModel.stream.backendMessage,
-      isLoading: appModel.stream.isPreparingLandmarks,
-      showsPoseLandmarks: showsPoseLandmarks,
-      showsLandmarks: showsLandmarks,
+      loadingMessage: appModel.stream.loadingMessage,
       rotateCamera: appModel.stream.rotateCamera,
       stop: { await appModel.stream.stop() }
     )
@@ -33,25 +26,23 @@ private struct StreamContent: View {
     case speaking
     case framing
     case backend
+    case loading
   }
 
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let source: StreamModel.Source
-  let phoneSession: AVCaptureSession
-  let latestFrame: UIImage?
-  let overlayFrame: LandmarkOverlayFrame
+  let isStreaming: Bool
   let current: Prediction?
   let speakingText: String?
   let framingMessage: String?
   let backendMessage: String?
-  let isLoading: Bool
-  let showsPoseLandmarks: Bool
-  let showsLandmarks: Bool
+  let loadingMessage: String?
   let rotateCamera: () async -> Void
   let stop: () async -> Void
 
   private var overlayPresentation: OverlayPresentation {
     if backendMessage != nil { return .backend }
+    if loadingMessage != nil { return .loading }
     if speakingText != nil { return .speaking }
     if current != nil { return .prediction }
     if framingMessage != nil { return .framing }
@@ -60,37 +51,19 @@ private struct StreamContent: View {
 
   var body: some View {
     ZStack {
-      ZStack {
-        Color.stage
-        PreviewPane(source: source, phoneSession: phoneSession, frame: latestFrame)
-        if showsLandmarks {
-          LandmarkOverlay(
-            frame: overlayFrame.landmarks,
-            imageSize: overlayFrame.imageSize,
-            showsPose: showsPoseLandmarks,
-            previewMode: source == .phone ? .fill : .fit
-          )
-          .transition(.opacity)
-        }
-        if isLoading {
-          ProgressView()
-            .progressViewStyle(.circular)
-            .controlSize(.large)
-            .tint(.textPrimary)
-            .transition(.opacity)
-        }
-      }
-      .ignoresSafeArea()
+      CameraPreview(source: source).ignoresSafeArea()
 
       VStack(spacing: 0) {
         if let backendMessage {
           Text(backendMessage)
             .font(.appFootnote)
-            .foregroundStyle(.textSecondary)
+            .foregroundStyle(.textPrimary)
             .multilineTextAlignment(.center)
             .padding(.horizontal, Spacing.md)
             .padding(.vertical, Spacing.sm)
             .glassEffect(.regular, in: .capsule)
+        } else if let loadingMessage {
+          LoadingStatus(message: loadingMessage)
         } else if let speakingText {
           PredictionOverlay(
             text: speakingText,
@@ -108,7 +81,7 @@ private struct StreamContent: View {
         }
         Spacer(minLength: 0)
         ControlBar(
-          canRotateCamera: source == .phone,
+          canRotateCamera: source == .phone && isStreaming,
           rotateCamera: rotateCamera,
           stop: stop
         )
@@ -120,7 +93,66 @@ private struct StreamContent: View {
     .toolbar(.hidden, for: .navigationBar)
     .statusBarHidden()
     .animation(Motion.overlay, value: overlayPresentation)
-    .animation(Motion.standard, value: isLoading)
+  }
+}
+
+// Only this subtree observes frame-rate updates.
+private struct CameraPreview: View {
+  @Environment(AppModel.self) private var appModel
+  @AppStorage(AppSettingKey.showsLandmarks) private var showsLandmarks = true
+  @AppStorage(AppSettingKey.showsPoseLandmarks) private var showsPoseLandmarks = false
+  let source: StreamModel.Source
+
+  var body: some View {
+    Color.stage
+      .overlay {
+        if let frame = appModel.stream.latestFrame {
+          Image(uiImage: frame.preview)
+            .resizable()
+            .aspectRatio(contentMode: source == .phone ? .fill : .fit)
+            .overlay {
+              if showsLandmarks {
+                LandmarkOverlay(frame: frame.overlay, showsPose: showsPoseLandmarks)
+              }
+            }
+            .scaleEffect(x: frame.mirrorPreview ? -1 : 1, y: 1)
+            .transaction { $0.animation = nil }
+            .accessibilityHidden(true)
+        } else {
+          VStack(spacing: Spacing.lg) {
+            Image(systemName: source == .phone ? "person.crop.rectangle" : "eyeglasses")
+              .font(.system(size: 44, weight: .light))
+              .foregroundStyle(Color(hex: 0x9EE7C8))
+              .accessibilityHidden(true)
+            Text(
+              source == .phone
+                ? "Keep your hands, face and shoulders in view."
+                : "Look at the signer’s hands and face."
+            )
+            .font(.appCallout)
+            .foregroundStyle(.textPrimary)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: 260)
+          }
+        }
+      }
+      .clipped()
+  }
+}
+
+private struct LoadingStatus: View {
+  let message: String
+
+  var body: some View {
+    HStack(spacing: Spacing.sm) {
+      ProgressView().tint(.textPrimary)
+      Text(message).font(.appFootnote)
+    }
+    .foregroundStyle(.textPrimary)
+    .padding(.horizontal, Spacing.lg)
+    .padding(.vertical, Spacing.md)
+    .glassEffect(.regular, in: .capsule)
+    .accessibilityElement(children: .combine)
   }
 }
 
@@ -213,51 +245,6 @@ private struct ControlBar: View {
       }
       .controlSize(.large)
       .buttonBorderShape(.capsule)
-    }
-  }
-}
-
-private struct PreviewPane: View {
-  let source: StreamModel.Source
-  let phoneSession: AVCaptureSession
-  let frame: UIImage?
-
-  var body: some View {
-    if source == .phone {
-      PhoneCameraPreview(session: phoneSession)
-        .ignoresSafeArea()
-    } else if let frame {
-      Image(uiImage: frame)
-        .resizable()
-        .aspectRatio(contentMode: .fit)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    } else {
-      Color.stage
-    }
-  }
-}
-
-private struct PhoneCameraPreview: UIViewRepresentable {
-  let session: AVCaptureSession
-
-  func makeUIView(context: Context) -> PreviewView {
-    let view = PreviewView()
-    view.previewLayer.videoGravity = .resizeAspectFill
-    view.previewLayer.session = session
-    return view
-  }
-
-  func updateUIView(_ view: PreviewView, context: Context) {
-    view.previewLayer.session = session
-  }
-
-  final class PreviewView: UIView {
-    override class var layerClass: AnyClass {
-      AVCaptureVideoPreviewLayer.self
-    }
-
-    var previewLayer: AVCaptureVideoPreviewLayer {
-      layer as! AVCaptureVideoPreviewLayer
     }
   }
 }
