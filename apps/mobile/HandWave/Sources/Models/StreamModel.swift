@@ -97,6 +97,7 @@ final class StreamModel {
   @ObservationIgnored private let selector: AutoDeviceSelector
   @ObservationIgnored private lazy var phoneCamera = PhoneCamera()
   @ObservationIgnored private lazy var pipeline = FramePipeline()
+  @ObservationIgnored private var analytics: CaptureAnalytics?
   @ObservationIgnored private let speech = SpeechCoordinator()
   @ObservationIgnored private let wearableDiagnostics: WearableDiagnosticsObserver
   @ObservationIgnored private var deviceSession: DeviceSession?
@@ -164,6 +165,7 @@ final class StreamModel {
     generation &+= 1
     let run = generation
     diagnostics.begin()
+    analytics = CaptureAnalytics(source: source)
     speech.prewarm()
     lifecycle = .connecting(source)
     loadingMessage = "Preparing hand tracking…"
@@ -191,7 +193,7 @@ final class StreamModel {
       AppLog.stream.error(
         "Stream start failed run=\(run) error_type=\(String(reflecting: type(of: error)), privacy: .public) message=\(error.localizedDescription, privacy: .private)"
       )
-      await stop(reason: .startupFailed)
+      await stop(reason: .startupFailed, cameraFailure: error as? PhoneCamera.Failure)
       self.failure = failure
     }
   }
@@ -209,7 +211,8 @@ final class StreamModel {
     }
   }
 
-  func stop(reason: StreamStopReason = .requested) async {
+  func stop(reason: StreamStopReason = .requested, cameraFailure: PhoneCamera.Failure? = nil) async
+  {
     guard status != .idle, !isStopping else {
       AppLog.stream.info(
         "Ignored stream stop reason=\(reason.diagnosticName, privacy: .public) status=\(self.status.diagnosticName, privacy: .public) stopping=\(self.isStopping)"
@@ -217,6 +220,8 @@ final class StreamModel {
       return
     }
     isStopping = true
+    analytics?.end(reason, failure: cameraFailure)
+    analytics = nil
     let run = generation
     let stoppedSource = activeSource ?? source
     let elapsedMilliseconds = diagnostics.elapsedMilliseconds()
@@ -463,6 +468,7 @@ final class StreamModel {
   }
 
   private func apply(_ output: RecognitionOutput) {
+    analytics?.frame(output)
     latestFrame = output
     let loading =
       output.isReady || output.backendFailure != nil
@@ -488,6 +494,7 @@ final class StreamModel {
         current = nil
         return
       }
+      analytics?.caption(event)
       current = prediction
     }
     speech.handle(event)

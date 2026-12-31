@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct PairingView: View {
-  @Environment(AppModel.self) private var appModel
+  @AppStorage(AppSettingKey.disableAnalytics) private var disableAnalytics = false
 
   var body: some View {
     VStack(spacing: 0) {
@@ -15,6 +15,21 @@ struct PairingView: View {
     .padding(.bottom, Spacing.xl)
     .frame(maxWidth: .infinity, maxHeight: .infinity)
     .background(.canvas)
+    .overlay(alignment: .topTrailing) {
+      Menu {
+        Toggle(
+          "Anonymous analytics",
+          isOn: Binding(
+            get: { !disableAnalytics }, set: { disableAnalytics = !$0 }
+          ))
+        Link("Privacy policy", destination: URL(string: "https://handwave.sh/privacy")!)
+      } label: {
+        Label("Privacy", systemImage: "hand.raised")
+          .labelStyle(.iconOnly)
+          .frame(width: 44, height: 44)
+      }
+      .padding(.horizontal, Spacing.lg)
+    }
   }
 }
 

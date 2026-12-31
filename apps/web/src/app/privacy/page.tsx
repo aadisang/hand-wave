@@ -25,7 +25,8 @@ const sections = [
   {
     title: "Accounts, tracking, and advertising",
     body: [
-      "You do not need an account to use the mobile app. The app has no advertisements or analytics software. It does not track you across apps.",
+      "You do not need an account to use the mobile app. It has no ads and does not track you across apps.",
+      "The iOS app uses PostHog to count camera sessions, camera switches, recognition errors and first captions. It reports the camera type and a duration range. Each session gets a new random ID. You can turn off anonymous analytics in the privacy menu on the start screen.",
       "The website uses PostHog to count page visits and measure performance. It reports which controls you use and whether you share your camera or screen. It also reports the duration range, the type of error, and whether a caption appeared.",
       "A random ID connects events during your visit. The website creates a new ID when you reload the page. PostHog does not use cookies or record your screen on this website.",
       "We do not send images, screen content, landmarks, captions, recordings, or labels to PostHog. We do not send your device name or IP address to PostHog.",
