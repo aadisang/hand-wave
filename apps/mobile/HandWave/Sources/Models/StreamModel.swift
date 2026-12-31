@@ -96,8 +96,8 @@ final class StreamModel {
 
   @ObservationIgnored private let wearables: WearablesInterface
   @ObservationIgnored private let selector: AutoDeviceSelector
-  @ObservationIgnored private let phoneCamera = PhoneCamera()
-  @ObservationIgnored private let pipeline = FramePipeline()
+  @ObservationIgnored private lazy var phoneCamera = PhoneCamera()
+  @ObservationIgnored private lazy var pipeline = FramePipeline()
   @ObservationIgnored private let speech = SpeechCoordinator()
   @ObservationIgnored private let wearableDiagnostics: WearableDiagnosticsObserver
   @ObservationIgnored private var deviceSession: DeviceSession?
@@ -107,7 +107,6 @@ final class StreamModel {
   @ObservationIgnored private var errorToken: AnyListenerToken?
   @ObservationIgnored private var sessionErrorTask: Task<Void, Never>?
   @ObservationIgnored private var frameTask: Task<Void, Never>?
-  @ObservationIgnored private var prewarmTask: Task<Void, Never>?
   @ObservationIgnored private var generation = 0
   @ObservationIgnored private var isStopping = false
   @ObservationIgnored private var streamStarted = false
@@ -139,22 +138,6 @@ final class StreamModel {
   var isActive: Bool { status != .idle }
   var phoneSession: AVCaptureSession { phoneCamera.session }
   func observe() async {
-    if prewarmTask == nil {
-      prewarmTask = Task(priority: .utility) { [pipeline] in
-        let startedAt = ContinuousClock.now
-        AppLog.inference.notice("MediaPipe prewarm started")
-        do {
-          try await pipeline.prepare()
-          AppLog.inference.notice(
-            "MediaPipe prewarm completed elapsed_ms=\(milliseconds(from: startedAt))"
-          )
-        } catch {
-          AppLog.inference.error(
-            "MediaPipe prewarm failed error_type=\(String(reflecting: type(of: error)), privacy: .public) message=\(error.localizedDescription, privacy: .private)"
-          )
-        }
-      }
-    }
     refresh()
     for await device in selector.activeDeviceStream() {
       hasActiveDevice = device != nil
@@ -183,6 +166,7 @@ final class StreamModel {
     generation &+= 1
     let run = generation
     diagnostics.begin()
+    speech.prewarm()
     lifecycle = .connecting(source)
     isPreparingLandmarks = true
     AppLog.stream.notice(
@@ -257,7 +241,7 @@ final class StreamModel {
     streamStarted = false
     startError = nil
 
-    await phoneCamera.stop()
+    if stoppedSource == .phone { await phoneCamera.stop() }
     let stats = await pipeline.stop()
     camera?.stop()
     session?.stop()

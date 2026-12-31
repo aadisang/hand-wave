@@ -26,19 +26,16 @@ actor Recognizer {
     self.inference = inference
   }
 
-  func prepare() async throws {
-    try await detector.prepare()
-  }
-
   func start(
     onEvent: @escaping InferSession.EventHandler
   ) async throws {
     generation &+= 1
     let startGeneration = generation
     await inference.setEventHandler(onEvent)
-    try await prepare()
     guard generation == startGeneration else { throw CancellationError() }
     startWarmup(generation: startGeneration)
+    try await detector.prepare()
+    guard generation == startGeneration else { throw CancellationError() }
   }
 
   func process(_ frame: FramePipeline.Frame) async throws -> RecognitionOutput {

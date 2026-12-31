@@ -55,10 +55,6 @@ actor FramePipeline {
     self.recognizer = recognizer
   }
 
-  func prepare() async throws {
-    try await recognizer.prepare()
-  }
-
   func start(
     onPreview: @escaping PreviewHandler,
     onOutput: @escaping OutputHandler,

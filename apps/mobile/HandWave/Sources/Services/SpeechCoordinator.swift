@@ -12,7 +12,11 @@ final class SpeechCoordinator {
 
   var onSpeakingTextChanged: ((String?) -> Void)?
 
-  init() {
+  private var didPrewarm = false
+
+  func prewarm() {
+    guard !didPrewarm else { return }
+    didPrewarm = true
     engine.prewarm()
   }
 

@@ -30,8 +30,10 @@ actor LandmarkDetector {
   private let imageBufferConverter = PixelBufferConverter()
 
   func prepare() async throws {
-    try await prepareHand()
-    try await preparePose()
+    guard handLandmarker == nil || poseLandmarker == nil else { return }
+    async let hand: Void = prepareHand()
+    async let pose: Void = preparePose()
+    _ = try await (hand, pose)
   }
 
   private func prepareHand() async throws {
